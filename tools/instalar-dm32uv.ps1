@@ -8,9 +8,9 @@
 #   ... -File tools\instalar-dm32uv.ps1 -Firmware releases\v0.1.0\openrtx-dm32uv-v0.1.0.bin
 #   ... -File tools\instalar-dm32uv.ps1 -Original      vuelve al firmware de fabrica
 #   ... -File tools\instalar-dm32uv.ps1 -Revisar       solo los controles, sin radio
-#   -Puerto COM6 por defecto.
+#   -Puerto COMn si no: busca el cable CH340 (su COM cambia con el USB donde se enchufa)
 param(
-    [string]$Puerto = 'COM6',
+    [string]$Puerto = '',
     [string]$Firmware = '',
     [switch]$Original,
     [switch]$Revisar
@@ -25,6 +25,15 @@ function Write-Titulo($texto) {
     Write-Host ('=' * 70) -ForegroundColor Cyan
     Write-Host $texto -ForegroundColor Cyan
     Write-Host ('=' * 70) -ForegroundColor Cyan
+}
+
+# Los puertos de los cables CH340 enchufados (el cable de programacion de Baofeng)
+function Get-PuertosCable {
+    $puertos = @()
+    foreach ($d in Get-CimInstance Win32_PnPEntity) {
+        if ($d.Name -match 'CH34' -and $d.Name -match '\((COM\d+)\)') { $puertos += $Matches[1] }
+    }
+    return $puertos
 }
 
 # Python con pyserial
@@ -80,6 +89,23 @@ if ($Revisar) {
 }
 & $py -u $flashear --revisar @argumentos
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+if (-not $Puerto) {
+    $cables = @(Get-PuertosCable)
+    if ($cables.Count -eq 0) {
+        Write-Host ''
+        Write-Host 'Enchufa el cable de programacion a la PC y al radio (apagado). Espero hasta 10 minutos...' -ForegroundColor Yellow
+        $fin = (Get-Date).AddMinutes(10)
+        while ($cables.Count -eq 0) {
+            if ((Get-Date) -gt $fin) { throw 'No aparecio ningun cable CH340. Con otro cable: -Puerto COMn' }
+            Start-Sleep -Seconds 1
+            $cables = @(Get-PuertosCable)
+        }
+        Start-Sleep -Seconds 2
+    }
+    if ($cables.Count -gt 1) { throw ('Hay mas de un cable CH340 (' + ($cables -join ', ') + '): elegi uno con -Puerto') }
+    $Puerto = $cables[0]
+}
 
 Write-Titulo "Escritura por $Puerto"
 Write-Host '1) APAGA el radio, con el cable enchufado hasta el fondo.' -ForegroundColor Yellow
