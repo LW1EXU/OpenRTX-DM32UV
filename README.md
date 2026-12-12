@@ -47,6 +47,7 @@ Desde PowerShell en Windows:
 ## Documentos
 
 - [Plan por fases](docs/PLAN.md)
+- [Seguir en otra PC](docs/otra-pc.md)
 - [Flujo de trabajo: repositorios, versiones, ramas y pruebas](docs/flujo-de-trabajo.md)
 - [Lo que se sabe del hardware](docs/hardware.md)
 - [Decisiones tomadas](docs/decisiones/)
