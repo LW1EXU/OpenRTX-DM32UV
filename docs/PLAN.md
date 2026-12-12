@@ -1,0 +1,80 @@
+# Plan
+
+Objetivo: OpenRTX en el DM-32UV con FM, M17 y D-Star, la interfaz de OpenRTX tal cual y sin DMR.
+
+Base: el port de OpenRTX al Ailunce HD2, que tiene el mismo chip ([decisión 0005](decisiones/0005-base-port-hd2.md)).
+
+Cada fase termina con algo probado en el radio y una versión en `releases/`. No se arranca una fase sin cerrar la
+anterior.
+
+| Fase | Versión | Qué se hace | Se cierra cuando |
+|---|---|---|---|
+| 0. Infraestructura | v0.0.x | Carpetas, git, compiladores, emuladores, documentación | OpenRTX corre en el emulador de la PC y el port del HD2 compila |
+| 1. Arranque | v0.1.x | Objetivo `DM-32UV` a partir del HD2: pantalla ST7789V 240x320, teclado, perilla, luz, LED, batería, reloj. Sin RF | Pasa la sección "Arranque" de la lista de chequeo en el radio |
+| 2. FM | v0.2.x | Driver del FD6818B, calibración leída de la memoria de datos (sin escribirla), audio, silenciador, CTCSS/DCS, canales | Pasa "FM": recibe y transmite en baja potencia |
+| 3. M17 | v0.3.x | Módem 4FSK y Codec2 (los trae OpenRTX), con el modulador por hardware del HR_C7000 como en el HD2 | Comunicado M17 de ida y vuelta con otro equipo |
+| 4. D-Star | v0.4.x | Modo D-Star nuevo en OpenRTX (GMSK, encabezado, datos lentos) y el traductor de voz AMBE, aislado en su carpeta | Comunicado D-Star de ida y vuelta |
+| 5. Pulido | v1.0.0 | Teclas, español, guardado de ajustes, instalador, manual | Lista de chequeo completa sin fallas |
+
+## Fase 0: infraestructura
+
+- [x] Carpetas del proyecto, todo local en `E:\Boludeces de Vahnovan` (nada en OneDrive)
+- [x] Respaldo de fábrica copiado y verificado (`respaldo-radio/`)
+- [x] Referencias: RadioFoundry y dm32uv-qemu (`referencias/`)
+- [x] WSL2 + Ubuntu 26.04, con su disco en `E:\Boludeces de Vahnovan\wsl-ubuntu`
+- [x] git, meson, ninja y paquetes (`tools/instalar-dependencias.sh`)
+- [x] `firmware/`: clon de OpenRTX con git, remoto `upstream`
+- [x] `miosix-kernel/`: miosix para C-SKY (rama `hd2-miosix-port`)
+- [x] OpenRTX compilado para la PC (`tools/emulador.sh`)
+- [ ] Pruebas automáticas de OpenRTX en la PC
+- [ ] Compilador `csky-miosix-elf` (`tools/armar-compilador.sh`)
+- [ ] Port del HD2 compilado con ese compilador, como prueba del entorno
+- [ ] Primer commit en los dos repositorios, etiqueta v0.0.0
+
+## Fase 1: arranque
+
+1. Copiar `platform/targets/HD2` a `platform/targets/DM-32UV` y su `CMakeLists.txt`.
+2. Placa nueva en miosix (`hrc7000_dm32uv`), a partir de `hrc7000_hd2`: mapa de memoria del DM-32UV
+   (firmware desde `0x0300C000`, el bootloader de Baofeng no se toca, RAM de 288 KB).
+3. Pantalla ST7789V 240x320 en el mismo controlador i8080 del chip. Pines de RadioFoundry (`boards/`).
+4. Teclado del DM-32UV, perilla, luz de fondo, LED, ADC de batería, reloj.
+5. Ajustes de OpenRTX en una zona libre de la memoria de datos que no se superponga con la calibración ni con el
+   codeplug. La zona se elige leyendo el mapa en `respaldo-radio/data-1.bin`.
+6. Probar primero en dm32uv-qemu y después en el radio, con el mismo instalador que se usó para OpenDMR.
+
+## Fase 2: FM
+
+1. Driver del FD6818B (`platform/drivers/baseband/`), siguiendo la interfaz `radio.h` como el AT1846S del HD2.
+2. Lectura de la calibración de fábrica. Solo lectura, nunca escritura.
+3. Audio: micrófono, parlante, amplificador, tonos.
+4. Silenciador, CTCSS y DCS.
+5. Canales: lector del codeplug de Baofeng, para seguir cargando canales con el CPS de fábrica.
+6. Primera transmisión: baja potencia, carga fantasma o antena chica, frecuencia de prueba propia.
+
+## Fase 3: M17
+
+OpenRTX ya trae el protocolo M17 y Codec2. El HD2 ya transmite M17 con el modulador 4FSK del HR_C7000 (PR #609 de
+OpenRTX, todavía no unido). Falta llevarlo al DM-32UV y verificar la recepción.
+
+## Fase 4: D-Star
+
+1. Clase `OpMode_DSTAR` en OpenRTX, como `OpMode_M17`.
+2. Demodulador y modulador GMSK, encabezado, sincronismo, datos lentos (mensaje, indicativo).
+3. Traductor de voz AMBE 3600x2400: el de OpenDMR, en `firmware/dstar/` con su licencia
+   ([decisión 0004](decisiones/0004-licencias.md)).
+4. Menú D-Star con el estilo de los menús de M17 de OpenRTX: indicativo, URCALL, RPT1, RPT2.
+
+## Fase 5: pulido
+
+Mapa de teclas definitivo, traducción al español, instalador en un paso, manual de uso.
+
+## Riesgos
+
+| Riesgo | Qué se hace |
+|---|---|
+| La pantalla es más grande que la del MD-UV380 y la del HD2 (240x320 contra 160x128) | Ajustar tamaños de letra y posiciones sin cambiar el diseño |
+| Codec2 o AMBE no llegan a tiempo en el CK803S | El HD2 ya codifica Codec2 en el mismo chip; OpenDMR usa AMBE en él |
+| Poca RAM (288 KB) | Medir el uso en cada versión |
+| Transmisión mal calibrada | Solo baja potencia hasta verificar; la calibración nunca se escribe |
+| El radio no arranca con una versión | El bootloader no se toca nunca; se vuelve a flashear OpenDMR o el original desde `respaldo-radio/` |
+| El port del HD2 cambia mientras trabajamos | Se trae con `git merge upstream/Ailunce-HD2` cuando convenga |
