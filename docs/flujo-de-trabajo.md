@@ -66,7 +66,8 @@ powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1
 Escribe la última versión de `releases/` (o la compilación de desarrollo si no hay ninguna). Antes controla el
 respaldo (huellas) y el firmware (tamaño, que sea OpenRTX para el DM-32UV, huella de la versión). Opciones:
 `-Firmware <archivo.bin>`, `-Original` (vuelve al firmware de fábrica del respaldo), `-Revisar` (solo los
-controles), `-Puerto COM6`.
+controles), `-Puerto COMn`. Sin `-Puerto` busca el cable CH340 (su número de COM cambia según el USB donde se
+enchufa: ya salió como COM6 y como COM4) y, si no está enchufado, lo espera hasta 10 minutos.
 
 Por debajo usa `tools/flashear.py` con el lector de OpenDMR (`tools/externas/opendmr/`, con su licencia): el
 bootloader interno del chip carga el lector en la RAM y el lector escribe desde `0xC000` solo los sectores que

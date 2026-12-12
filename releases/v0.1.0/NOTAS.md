@@ -44,11 +44,16 @@ powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1
 ```
 
 Para volver al firmware de fábrica: el mismo comando con `-Original`. Para volver a OpenDMR:
-`py tools\flashear.py COM6 <opendmr.bin> --otro`.
+`py tools\flashear.py COMn <opendmr.bin> --otro` (el COM del cable CH340).
+
+## Flasheo
+
+2026-12-12 12:55, por COM4: 31 sectores escritos desde `0xC000`, los 31 iguales al archivo al releerlos (10 s).
+Arrancó en el radio.
 
 ## Lista de chequeo en el radio
 
-Pendiente: se completa al flashear (`tests/hardware/checklist.md`, sección "Arranque").
+Pendiente: `tests/hardware/checklist.md`, sección "Arranque".
 
 | Punto | Resultado | Nota |
 |---|---|---|

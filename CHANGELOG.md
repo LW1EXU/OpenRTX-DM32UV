@@ -21,6 +21,7 @@ Fase 1 (arranque), todavía sin probar en el radio. Sin RF: nada transmite.
   ajustes guardados (con el respaldo real de la memoria de datos, en copias).
 - `tools/compilar-dm32uv.sh`, `tools/probar-qemu.sh`, `tools/pantalla-png.py`.
 - Instalador: `tools/instalar-dm32uv.ps1` y `tools/flashear.py`, con el lector de OpenDMR en `tools/externas/opendmr/`.
+  Busca solo el COM del cable CH340 y, si no está enchufado, lo espera.
   Controla el respaldo y el firmware antes de escribir; `-Original` vuelve al firmware de fábrica.
 
 ## [0.0.0] - 2026-12-12
