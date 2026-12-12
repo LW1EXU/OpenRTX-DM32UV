@@ -9,7 +9,7 @@ anterior.
 
 | Fase | Versión | Qué se hace | Se cierra cuando |
 |---|---|---|---|
-| 0. Infraestructura | v0.0.x | Carpetas, git, compiladores, emuladores, documentación | OpenRTX corre en el emulador de la PC y el port del HD2 compila |
+| 0. Infraestructura (cerrada) | v0.0.x | Carpetas, git, compiladores, emuladores, documentación | OpenRTX corre en el emulador de la PC y el port del HD2 compila |
 | 1. Arranque | v0.1.x | Objetivo `DM-32UV` a partir del HD2: pantalla ST7789V 240x320, teclado, perilla, luz, LED, batería, reloj. Sin RF | Pasa la sección "Arranque" de la lista de chequeo en el radio |
 | 2. FM | v0.2.x | Driver del FD6818B, calibración leída de la memoria de datos (sin escribirla), audio, silenciador, CTCSS/DCS, canales | Pasa "FM": recibe y transmite en baja potencia |
 | 3. M17 | v0.3.x | Módem 4FSK y Codec2 (los trae OpenRTX), con el modulador por hardware del HR_C7000 como en el HD2 | Comunicado M17 de ida y vuelta con otro equipo |
@@ -26,10 +26,12 @@ anterior.
 - [x] `firmware/`: clon de OpenRTX con git, remoto `upstream`
 - [x] `miosix-kernel/`: miosix para C-SKY (rama `hd2-miosix-port`)
 - [x] OpenRTX compilado para la PC (`tools/emulador.sh`)
-- [ ] Pruebas automáticas de OpenRTX en la PC
-- [ ] Compilador `csky-miosix-elf` (`tools/armar-compilador.sh`)
-- [ ] Port del HD2 compilado con ese compilador, como prueba del entorno
-- [ ] Primer commit en los dos repositorios, etiqueta v0.0.0
+- [x] Pruebas automáticas de OpenRTX en la PC: 27 de 27
+- [x] Compilador `csky-miosix-elf` 15.2.0 con C y C++ (`tools/armar-compilador.sh`)
+- [x] Port del HD2 compilado con ese compilador (`tools/compilar-hd2.sh`): 138 KB de programa
+- [x] Ramas `main` en `firmware/` y `miosix-kernel/`, etiqueta v0.0.0 en los tres repositorios
+
+Fase 0 cerrada el 2026-12-12.
 
 ## Fase 1: arranque
 
