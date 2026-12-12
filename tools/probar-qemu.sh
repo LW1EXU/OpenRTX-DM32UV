@@ -1,24 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-#
-# Corre el firmware compilado en el emulador del DM-32UV durante unos
-# segundos, guarda lo que imprime por el puerto serie y una captura de la
-# pantalla en PNG.
-#
-# Uso: bash tools/probar-qemu.sh [segundos] [salida]
-#   segundos  cuánto dejarlo correr (por defecto 12)
-#   salida    carpeta para los resultados (por defecto build_dm32uv/qemu)
-# Variables de entorno del emulador que sirven acá: DM32_KEYSEQ, DM32_KNOB,
-# DM32_PTT (simular teclas, perilla, PTT), DM32_GRAMSEQ=1 (una captura por
-# cada pantalla nueva), DM32_ADC_VBAT (lectura cruda de la batería; por
-# defecto 666, unos 8,0 V con la escala raw/8,32).
+# Corre el firmware compilado en dm32uv-qemu (Linux nativo).
 set -euo pipefail
 export DM32_ADC_VBAT_CH=2
 export DM32_ADC_VBAT="${DM32_ADC_VBAT:-666}"
 PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HERRAMIENTAS="$(cd "$PROYECTO/.." && pwd)/herramientas"
 SEG="${1:-12}"
 SAL="${2:-$PROYECTO/build_dm32uv/qemu}"
-QEMU="$HOME/herramientas/qemu/build/qemu-system-cskyv2"
+if [ -x "$HERRAMIENTAS/herramientas/qemu/build/qemu-system-cskyv2" ]; then
+    QEMU="$HERRAMIENTAS/herramientas/qemu/build/qemu-system-cskyv2"
+else
+    QEMU="$HOME/herramientas/qemu/build/qemu-system-cskyv2"
+fi
+if [ -d "$HERRAMIENTAS/lib/x86_64-linux-gnu" ]; then
+    export LD_LIBRARY_PATH="$HERRAMIENTAS/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+fi
 APP="$PROYECTO/build_dm32uv/openrtx_dm32uv.bin"
 
 mkdir -p "$SAL"
@@ -41,7 +38,6 @@ if [ ! -e "$SAL/pantalla.raw" ]; then
 fi
 python3 "$PROYECTO/tools/pantalla-png.py" "$SAL/pantalla.raw" "$SAL/pantalla.png"
 echo "captura final: $SAL/pantalla.png"
-# Con DM32_GRAMSEQ=1, una imagen por cada pantalla distinta, en orden
 anterior=""
 for f in "$SAL"/pantalla.raw.[0-9]*; do
     [ -e "$f" ] || break
