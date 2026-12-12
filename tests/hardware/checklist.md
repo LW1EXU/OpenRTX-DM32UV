@@ -58,3 +58,4 @@ Marcar: `OK`, `FALLA` (con una nota) o `—` si todavía no aplica a la fase.
 
 | Versión | Fecha | Resultado | Notas |
 |---|---|---|---|
+| v0.1.0 | 2026-12-12 | OK, Arranque | Colores (RGB), sentido de la perilla, ajustes guardados y apagado OK. Sin revisar: paso por clic, teclas una por una, luces, batería, reloj, PTT, `-Original` |

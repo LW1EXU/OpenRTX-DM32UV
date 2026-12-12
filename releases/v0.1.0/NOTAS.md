@@ -53,8 +53,15 @@ Arrancó en el radio.
 
 ## Lista de chequeo en el radio
 
-Pendiente: `tests/hardware/checklist.md`, sección "Arranque".
+2026-12-12, sección "Arranque" de `tests/hardware/checklist.md`. Sin fallas en lo revisado.
 
 | Punto | Resultado | Nota |
 |---|---|---|
-| | | |
+| Arranca y muestra la pantalla de OpenRTX | OK | |
+| Colores | OK | Logo naranja: el panel es RGB, MADCTL `0xC0` queda así |
+| Perilla, sentido | OK | A la derecha sube la frecuencia |
+| Perilla, un paso por clic | sin revisar | |
+| Ajustes guardados | OK | La frecuencia cambiada sigue después de apagar y prender |
+| Apagado con la perilla | OK | Se apaga del todo, no se reinicia |
+| Imagen, teclas, luces, batería, reloj, Info, PTT | sin revisar | Se miran con el uso; nada raro informado |
+| Vuelta al original (`-Original`) | sin revisar | El instalador lo controla con `-Revisar -Original` |

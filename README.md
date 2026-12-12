@@ -11,9 +11,8 @@ usa el mismo chip (HR_C7000); el trabajo es agregar el DM-32UV como radio nuevo 
 
 ## Estado
 
-Fase 1 (arranque): el firmware anda en el emulador (pantalla, teclado, perilla, luz, batería, reloj, ajustes
-guardados) y el instalador está listo. Falta flashear v0.1.0 y pasar la lista de chequeo en el radio. Ver
-[docs/PLAN.md](docs/PLAN.md).
+v0.1.0 en el radio: OpenRTX arranca con su interfaz (pantalla, teclado, perilla, luz, batería, reloj, ajustes
+guardados), todavía sin recibir ni transmitir. Fase 1 cerrada; la próxima es FM. Ver [docs/PLAN.md](docs/PLAN.md).
 
 ## Carpetas
 

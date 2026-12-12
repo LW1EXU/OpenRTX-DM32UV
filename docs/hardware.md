@@ -82,8 +82,8 @@ reposo. La interrupción de GPIO del banco B es la fuente 14 del PIC; si se pier
 barrido del teclado la atiende a mano.
 
 En el emulador, `DM32_KNOB` llama "A" a `0x26` y "B" a `0x27` (al revés que RadioFoundry), y cada "clic" suyo es un
-ciclo entero de cuatro cambios, o sea **dos** clics reales. Falta confirmar en el radio el sentido y que sea un paso
-por clic.
+ciclo entero de cuatro cambios, o sea **dos** clics reales. En el radio (v0.1.0) el sentido es el correcto: a la
+derecha sube la frecuencia. Falta confirmar que sea un paso por clic.
 
 ### PTT y cable
 
@@ -100,9 +100,8 @@ configuración `0x303` en `+0x10`, habilitación en `+0x28`. Los pines pasan al 
 
 El bisel tapa los bordes: unos 10 px a los costados y 5 px arriba y abajo (RF 7).
 
-**Orden de los colores, sin confirmar.** RadioFoundry manda RGB565 con MADCTL `0xC0` y no menciona nada más. La
-herramienta de OpenDMR, en cambio, dice que el panel toma los colores en orden BGR (rojo y azul cambiados). Se mira
-en el radio: el logo de inicio tiene que salir naranja; si sale celeste, se prende el bit BGR de MADCTL (`0x08`).
+**Orden de los colores: RGB**, confirmado en el radio con la v0.1.0 (el logo de inicio sale naranja). Alcanza con
+MADCTL `0xC0`, como en RadioFoundry; lo de BGR que dice la herramienta de OpenDMR no aplica a este panel.
 
 El driver manda a la pantalla solo las filas que cambiaron desde el cuadro anterior (una huella por fila). OpenRTX
 redibuja la pantalla entera 10 veces por segundo; sin eso serían 150 KB cada vez, unos 30 ms de bus por cuadro.
@@ -179,6 +178,5 @@ Medido en la fase 1 (emulador): al arrancar quedan libres 120 760 de 125 816 byt
 - Si el bootloader de Baofeng deja el watchdog prendido (por las dudas se apaga igual).
 - La perilla de volumen actúa sobre el amplificador y el firmware no la lee (RF 3.7); OpenRTX ve volumen 0. Ver en la
   fase 2 si hace falta algo más.
-- Orden de los colores de la pantalla (RGB o BGR), ver "Pantalla".
-- Sentido de la perilla y un paso por clic, ver "Teclado".
+- Que la perilla dé un paso por clic en el radio (el sentido ya está confirmado), ver "Teclado".
 - Camino completo del audio para FM y M17 (fase 2 y 3).

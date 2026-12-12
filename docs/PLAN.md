@@ -45,7 +45,11 @@ Fase 0 cerrada el 2026-12-12.
   `respaldo-radio/data-1.bin`; el driver no puede escribir fuera de ella ([detalle](hardware.md#memoria-de-datos))
 - [x] Pruebas en dm32uv-qemu: arranque, teclas y perilla, ajustes guardados (`tests/qemu/correr-todo.sh`)
 - [x] Instalador con el protocolo de OpenDMR: `tools/instalar-dm32uv.ps1` (y `-Original` para volver al de fábrica)
-- [ ] Flashear v0.1.0 en el radio y pasar la sección "Arranque" de la [lista de chequeo](../tests/hardware/checklist.md)
+- [x] Flashear v0.1.0 en el radio y pasar la sección "Arranque" de la [lista de chequeo](../tests/hardware/checklist.md):
+  arranca, colores bien (RGB), perilla en el sentido correcto, ajustes guardados, apagado completo. Lo que no se
+  revisó punto por punto (paso por clic, luces, batería, reloj) se mira con el uso.
+
+Fase 1 cerrada el 2026-12-12 (v0.1.0).
 
 ## Fase 2: FM
 
