@@ -31,6 +31,7 @@ Todo sale de `E:\Boludeces de Vahnovan\para-llevar\`:
 | `ubuntu-wsl.tar.gz` | El Ubuntu de WSL ya armado: compilador `csky-miosix-elf`, emulador, clang-format |
 | `claude\` | La memoria de Claude (`memory\`) y esta conversación (`*.jsonl`) |
 | `LEEME.md` | Esta guía |
+| `SHA256SUMS.txt` | Huellas de los dos archivos grandes, para comprobar la copia (`Get-FileHash`) |
 
 Se copia con un pendrive o un disco externo. **El respaldo del radio (`respaldo-radio/*.bin`) es único**: no se borra
 de esta PC hasta comprobar en la otra que sus huellas coinciden (el instalador lo hace con `-Revisar`).
