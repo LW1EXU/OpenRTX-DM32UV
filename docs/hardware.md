@@ -75,7 +75,15 @@ columnas, subirla, y devolver el bus a la pantalla (RF 6.1).
 | PTC11 | arriba | abajo | — | — |
 
 SK1 y SK2 bajan las columnas PTB19 y PTB20 **sin ninguna fila activa**: se leen antes de barrer la matriz (RF 6.2).
-La perilla cuenta un paso por cada cambio de B (RF 6.3).
+
+La perilla da dos cambios de B por cada clic y descansa con A = B. Regla de fábrica: en cada cambio de B, el sentido
+es −1 si A = B y +1 si no (RF 6.3). El driver cuenta las dos líneas y da un paso de OpenRTX por clic, al volver al
+reposo. La interrupción de GPIO del banco B es la fuente 14 del PIC; si se pierde (problema conocido, RF 6.3), el
+barrido del teclado la atiende a mano.
+
+En el emulador, `DM32_KNOB` llama "A" a `0x26` y "B" a `0x27` (al revés que RadioFoundry), y cada "clic" suyo es un
+ciclo entero de cuatro cambios, o sea **dos** clics reales. Falta confirmar en el radio el sentido y que sea un paso
+por clic.
 
 ### PTT y cable
 
@@ -92,16 +100,41 @@ configuración `0x303` en `+0x10`, habilitación en `+0x28`. Los pines pasan al 
 
 El bisel tapa los bordes: unos 10 px a los costados y 5 px arriba y abajo (RF 7).
 
+**Orden de los colores, sin confirmar.** RadioFoundry manda RGB565 con MADCTL `0xC0` y no menciona nada más. La
+herramienta de OpenDMR, en cambio, dice que el panel toma los colores en orden BGR (rojo y azul cambiados). Se mira
+en el radio: el logo de inicio tiene que salir naranja; si sale celeste, se prende el bit BGR de MADCTL (`0x08`).
+
+El driver manda a la pantalla solo las filas que cambiaron desde el cuadro anterior (una huella por fila). OpenRTX
+redibuja la pantalla entera 10 veces por segundo; sin eso serían 150 KB cada vez, unos 30 ms de bus por cuadro.
+
 ## Memoria de datos
 
 | Rango | Contenido | Regla |
 |---|---|---|
 | `0x000000`–`0x0C8FFF` | Datos del radio y codeplug de fábrica (páginas de 4 KB). La **calibración** es la página cuyo último byte vale 2 | No escribir |
 | `0x0C9000`–`0x6DBFFF` | Datos del radio, imagen de arranque, contactos | No escribir |
-| `0x6DC000`–`0xFFFFFF` | Del firmware de fábrica, uso no documentado (grabaciones, más contactos) | Libre si no se vuelve al firmware de fábrica |
+| `0x6DC000`–`0xFFFFFF` | Del firmware de fábrica, uso no documentado (grabaciones, más contactos) | Ver abajo |
 
-RadioFoundry usa desde `0x700000` para sus datos (RF 10.1). Para los ajustes de OpenRTX elegimos una zona ahí arriba
-en el paso 5, después de mirar `respaldo-radio/data-1.bin`.
+Bus: SPI0 (`0x140A0000`, DesignWare SSI), selección a mano en PTA18; SCLK, MOSI y MISO en PTA20–22 con
+`IO_DIPLEX1` bits 8:3 en 0. Comandos SPI NOR comunes (lectura `0x03`, programa `0x02`, borrado de 4 KB `0x20`), los
+mismos del driver W25Qx de OpenRTX (RF 3.2, 10).
+
+Lo que tiene ese tramo en **este** radio (`respaldo-radio/data-1.bin`, en bloques de 64 KB):
+
+| Rango | Contenido |
+|---|---|
+| `0x630000`–`0x64FFFF`, `0x680000`–`0x68FFFF`, `0x6D0000`–`0x6EFFFF` | Datos (el firmware de fábrica escribe en `0x6DC000`–`0x6E4FFF` al arrancar) |
+| `0x700000`–`0x72FFFF` | Datos de un firmware anterior: sectores `0x706000`, `0x707000`, una copia de la calibración en `0x710000` (RF 10.1) y una cabecera "OpenGD77" en `0x720000` |
+| `0x730000`–`0xFEFFFF` | Borrado (8,75 MB) |
+| `0xFFF000` | Un sector con datos |
+
+Otros firmwares: RadioFoundry usa desde `0x700000` (RF 10.1). OpenDMR también, con la distribución de OpenGD77
+(imagen de 1 MB en `0x720000`, base de IDs de DMR, mensajes en `0x730000`).
+
+**OpenRTX guarda sus ajustes en `0xFE0000`–`0xFEFFFF`** (64 KB, borrados en el respaldo, fuera de lo que usan los
+otros firmwares). Ahí va una EEPROM emulada de OpenRTX (`eeep`) en 8 sectores, que reparte el desgaste: ajustes y
+VFO, cada uno con su CRC. El driver (`nvmem_DM32UV.c`) rechaza toda escritura o borrado fuera de esa ventana, pida lo
+que pida el resto del firmware. Se graba una sola vez, al apagar con la perilla, y solo si algo cambió.
 
 ## Batería
 
@@ -134,6 +167,8 @@ resto de su imagen ocupa unos 13 KB fijos más las pilas. Entra, pero ajustado p
 RGB565 y medir; si no alcanza, agregar a OpenRTX un búfer de colores indexados (4 u 8 bits por píxel), como hace
 RadioFoundry.
 
+Medido en la fase 1 (emulador): al arrancar quedan libres 120 760 de 125 816 bytes de heap.
+
 ## Datos de este radio
 
 - Memoria de programa: JEDEC `c84014`.
@@ -142,5 +177,8 @@ RadioFoundry.
 ## Pendiente de averiguar
 
 - Si el bootloader de Baofeng deja el watchdog prendido (por las dudas se apaga igual).
-- Cuál de los canales ADC B o C es la perilla de volumen (RF 3.7: no se sabe).
+- La perilla de volumen actúa sobre el amplificador y el firmware no la lee (RF 3.7); OpenRTX ve volumen 0. Ver en la
+  fase 2 si hace falta algo más.
+- Orden de los colores de la pantalla (RGB o BGR), ver "Pantalla".
+- Sentido de la perilla y un paso por clic, ver "Teclado".
 - Camino completo del audio para FM y M17 (fase 2 y 3).

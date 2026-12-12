@@ -14,6 +14,9 @@ build*/
 *.elf
 *.map
 
+# Python
+__pycache__/
+
 # Editor y sistema
 .vscode/
 *.swp

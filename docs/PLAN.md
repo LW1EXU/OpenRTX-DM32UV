@@ -35,14 +35,17 @@ Fase 0 cerrada el 2026-12-12.
 
 ## Fase 1: arranque
 
-1. Copiar `platform/targets/HD2` a `platform/targets/DM-32UV` y su `CMakeLists.txt`.
-2. Placa nueva en miosix (`hrc7000_dm32uv`), a partir de `hrc7000_hd2`: mapa de memoria del DM-32UV
-   (firmware desde `0x0300C000`, el bootloader de Baofeng no se toca, RAM de 288 KB).
-3. Pantalla ST7789V 240x320 en el mismo controlador i8080 del chip. Pines de RadioFoundry (`boards/`).
-4. Teclado del DM-32UV, perilla, luz de fondo, LED, ADC de batería, reloj.
-5. Ajustes de OpenRTX en una zona libre de la memoria de datos que no se superponga con la calibración ni con el
-   codeplug. La zona se elige leyendo el mapa en `respaldo-radio/data-1.bin`.
-6. Probar primero en dm32uv-qemu y después en el radio, con el mismo instalador que se usó para OpenDMR.
+- [x] Objetivo `platform/targets/DM-32UV` a partir del HD2, con su `CMakeLists.txt` (`tools/compilar-dm32uv.sh`)
+- [x] Placa nueva en miosix (`hrc7000_dm32uv`): firmware desde `0x0300C000`, el bootloader de Baofeng no se toca,
+  RAM de 288 KB
+- [x] Pantalla ST7789V 240x320 en el controlador i8080 del chip; solo se mandan las filas que cambian
+- [x] Teclado 5x4 con SK1 y SK2, perilla por interrupción, luz de fondo por PWM y luz del teclado, LED, batería,
+  reloj
+- [x] Ajustes y VFO en la memoria de datos, ventana `0xFE0000`–`0xFEFFFF` elegida con el mapa de
+  `respaldo-radio/data-1.bin`; el driver no puede escribir fuera de ella ([detalle](hardware.md#memoria-de-datos))
+- [x] Pruebas en dm32uv-qemu: arranque, teclas y perilla, ajustes guardados (`tests/qemu/correr-todo.sh`)
+- [x] Instalador con el protocolo de OpenDMR: `tools/instalar-dm32uv.ps1` (y `-Original` para volver al de fábrica)
+- [ ] Flashear v0.1.0 en el radio y pasar la sección "Arranque" de la [lista de chequeo](../tests/hardware/checklist.md)
 
 ## Fase 2: FM
 

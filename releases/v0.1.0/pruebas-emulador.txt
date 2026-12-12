@@ -1,0 +1,23 @@
+arranque
+  PASA  miosix arrancó
+  PASA  reloj APB a 84 MHz
+  PASA  pantalla con contenido (1770 píxeles)
+  PASA  pantalla de inicio y principal (10 pantallas: 000 001 002 003 004 005 006 007 008 009)
+  PASA  sin eventos raros del emulador
+teclas y perilla
+  PASA  recorrió las pantallas (15 pantallas: 000 001 002 003 004 005 007 008 009 010 011 012 013 014 015)
+  PASA  la perilla cambió la frecuencia
+  PASA  sin eventos raros del emulador
+  hoja: /home/gae/OpenRTX-DM32UV/build_dm32uv/qemu/teclas/hoja.png
+ajustes guardados
+  PASA  grabó solo dentro de la ventana, partiendo del respaldo del radio
+  PASA  la perilla cambió la frecuencia
+  PASA  al volver a prender muestra la frecuencia guardada
+  PASA  apagar sin cambios no graba nada
+  PASA  sin eventos raros del emulador
+
+Resumen:
+  PASA  arranque
+  PASA  teclas
+  PASA  ajustes
+Todo bien.

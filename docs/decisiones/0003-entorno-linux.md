@@ -34,4 +34,5 @@ El compilador se arma en `~/build` y no en `/mnt/e` porque la receta de miosix n
 - El proyecto queda todo en local, nada en OneDrive (pedido del usuario, 2026-12-12).
 - Desde Ubuntu, los archivos de `/mnt/e` se leen más lento que los propios de Linux. Si la compilación se hace
   pesada, las carpetas `build*` pueden ir dentro de Ubuntu.
-- Los scripts de `tools/` se corren desde Windows con `wsl -d Ubuntu --exec bash ~/OpenRTX-DM32UV/tools/<script>`.
+- Los scripts de `tools/` se corren desde Windows con `wsl -d Ubuntu --cd ~ bash -l OpenRTX-DM32UV/tools/<script>`
+  (con `--exec` la `~` no se expande).

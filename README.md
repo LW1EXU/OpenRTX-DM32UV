@@ -11,7 +11,8 @@ usa el mismo chip (HR_C7000); el trabajo es agregar el DM-32UV como radio nuevo 
 
 ## Estado
 
-Fase 0 (infraestructura) cerrada: versión v0.0.0. Próxima: fase 1, arranque en el radio. Ver
+Fase 1 (arranque): el firmware anda en el emulador (pantalla, teclado, perilla, luz, batería, reloj, ajustes
+guardados) y el instalador está listo. Falta flashear v0.1.0 y pasar la lista de chequeo en el radio. Ver
 [docs/PLAN.md](docs/PLAN.md).
 
 ## Carpetas
@@ -36,8 +37,12 @@ Desde PowerShell en Windows:
 
 | Para | Comando |
 |---|---|
-| Abrir OpenRTX en la PC | `wsl -d Ubuntu --exec bash ~/OpenRTX-DM32UV/tools/emulador.sh` |
-| Correr las pruebas automáticas | `wsl -d Ubuntu --exec bash ~/OpenRTX-DM32UV/tools/emulador.sh pruebas` |
+| Abrir OpenRTX en la PC | `wsl -d Ubuntu --cd ~ bash -l OpenRTX-DM32UV/tools/emulador.sh` |
+| Correr las pruebas automáticas | `wsl -d Ubuntu --cd ~ bash -l OpenRTX-DM32UV/tools/emulador.sh pruebas` |
+| Compilar para el DM-32UV | `wsl -d Ubuntu --cd ~ bash -l OpenRTX-DM32UV/tools/compilar-dm32uv.sh` |
+| Probar en el emulador del DM-32UV | `wsl -d Ubuntu --cd ~ bash -l OpenRTX-DM32UV/tests/qemu/correr-todo.sh` |
+| Flashear el radio | `powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1` ([detalle](docs/flujo-de-trabajo.md#flashear)) |
+| Volver al firmware de fábrica | `powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1 -Original` |
 | Instalar todo en una PC nueva | Ver [decisión 0003](docs/decisiones/0003-entorno-linux.md) |
 
 ## Documentos
