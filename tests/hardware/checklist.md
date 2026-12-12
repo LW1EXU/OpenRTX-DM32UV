@@ -7,22 +7,29 @@ Marcar: `OK`, `FALLA` (con una nota) o `—` si todavía no aplica a la fase.
 ## Antes de flashear
 
 - [ ] Batería cargada
-- [ ] `respaldo-radio/` presente y con huellas correctas
+- [ ] Pruebas del emulador pasan: `bash tests/qemu/correr-todo.sh`
+- [ ] `tools\instalar-dm32uv.ps1 -Revisar` pasa (respaldo con huellas correctas, firmware bien)
 - [ ] La versión anterior está en `releases/`, por si hay que volver
-- [ ] La huella del `.bin` coincide con `SHA256SUMS.txt`
+- [ ] La huella del `.bin` coincide con `SHA256SUMS.txt` (el instalador lo controla)
 
 ## Arranque (fase 1)
 
 - [ ] Arranca y muestra la pantalla de inicio de OpenRTX
-- [ ] La pantalla de información muestra versión y commit correctos
-- [ ] Todas las teclas responden: 0–9, `*`, `#`, verde, rojo, arriba, abajo, SK1, SK2
-- [ ] La perilla gira en los dos sentidos
-- [ ] Luz de fondo: se prende, se apaga, cambia el brillo
-- [ ] LED: verde y rojo
+- [ ] Colores: el logo de inicio sale **naranja** (si sale celeste, el panel toma BGR: ver `docs/hardware.md`)
+- [ ] La imagen ocupa la pantalla entera, derecha, sin bordes raros ni rayas
+- [ ] La pantalla de información (Menú → Info) muestra la versión y el commit
+- [ ] Todas las teclas responden: 0–9, `*`, `#`, verde, rojo, arriba, abajo, izquierda (P1), derecha (P2), SK1, SK2
+- [ ] Perilla: a la derecha sube la frecuencia, a la izquierda baja
+- [ ] Perilla: un paso (12,5 kHz) por cada clic, sin saltos ni pasos perdidos al girarla rápido
+- [ ] Luz de fondo: se prende, se apaga con el tiempo de espera, y el brillo cambia de 5 % a 100 % sin parpadeo
+- [ ] Luz del teclado: se prende y se apaga con la de la pantalla
+- [ ] LED: verde y rojo (sin RF todavía puede no haber nada que los prenda: anotar `—`)
 - [ ] Batería: el porcentaje se parece al real
 - [ ] Reloj: guarda la hora con el radio apagado
-- [ ] Los ajustes se guardan y siguen al apagar y prender
-- [ ] El radio original vuelve con el respaldo, probado una vez por fase
+- [ ] Ajustes: cambiar el brillo y la frecuencia, apagar con la perilla, prender: siguen igual
+- [ ] Apagado: con la perilla se apaga del todo (no se reinicia)
+- [ ] PTT: no pasa nada (no hay transmisión en la fase 1)
+- [ ] El radio original vuelve con el respaldo (`tools\instalar-dm32uv.ps1 -Original`), probado una vez por fase
 
 ## FM (fase 2)
 

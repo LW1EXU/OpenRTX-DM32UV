@@ -5,6 +5,24 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+Fase 1 (arranque), todavía sin probar en el radio. Sin RF: nada transmite.
+
+### Agregado
+
+- `firmware/`: objetivo `DM-32UV` (rama `fase-1-arranque`), compilado con miosix en la placa `hrc7000_dm32uv`:
+  - Pantalla ST7789V 240x320 por el controlador i8080 del HR_C7000; solo se mandan las filas que cambiaron.
+  - Teclado 5x4 con SK1/SK2, perilla por interrupción (un paso por clic), luz de fondo por PWM y luz del teclado.
+  - LED, batería (ADC canal 2), reloj interno.
+  - Ajustes y VFO guardados en la memoria de datos, en `0xFE0000`–`0xFEFFFF` (EEPROM emulada de OpenRTX); el driver
+    rechaza escribir fuera de esa ventana. Driver nuevo del SPI del HR_C7000.
+  - Créditos de RadioFoundry (MIT) en `platform/targets/DM-32UV/CREDITS.md`.
+- `miosix-kernel/`: placa `hrc7000_dm32uv` (rama `fase-1-arranque`).
+- Emulador dm32uv-qemu (`tools/armar-qemu.sh`) y pruebas de nivel 3 en `tests/qemu/`: arranque, teclas y perilla,
+  ajustes guardados (con el respaldo real de la memoria de datos, en copias).
+- `tools/compilar-dm32uv.sh`, `tools/probar-qemu.sh`, `tools/pantalla-png.py`.
+- Instalador: `tools/instalar-dm32uv.ps1` y `tools/flashear.py`, con el lector de OpenDMR en `tools/externas/opendmr/`.
+  Controla el respaldo y el firmware antes de escribir; `-Original` vuelve al firmware de fábrica.
+
 ## [0.0.0] - 2026-12-12
 
 Fase 0 cerrada. No hay firmware para flashear todavía.
