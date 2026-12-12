@@ -4,7 +4,8 @@
 # Funciones comunes de las pruebas en el emulador. Se incluye con "source".
 
 PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PANTALLA="python3 $PROYECTO/tests/qemu/pantalla.py"
+pantalla() { python3 "$PROYECTO/tests/qemu/pantalla.py" "$@"; }
+PANTALLA=pantalla
 FALLAS=0
 
 pasa() { echo "  PASA  $*"; }

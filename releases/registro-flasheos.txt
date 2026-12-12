@@ -1,1 +1,3 @@
 2026-12-12 12:55  OK     COM4  44f5f4c1d4a3e9b2  releases\v0.1.0\openrtx-dm32uv-v0.1.0.bin
+2026-12-12 19:44  FALLA  /dev/ttyUSB0  5c666f9a554f6d6b  build_dm32uv/openrtx_dm32uv.bin
+2026-12-12 19:44  OK     /dev/ttyUSB0  5c666f9a554f6d6b  build_dm32uv/openrtx_dm32uv.bin

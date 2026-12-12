@@ -1,0 +1,26 @@
+arranque
+  PASA  miosix arrancó
+  PASA  reloj APB a 84 MHz
+  PASA  pantalla con contenido (1602 píxeles)
+  PASA  pantalla de inicio y principal (9 pantallas: 000 001 002 003 004 005 006 007 008)
+  PASA  sin eventos raros del emulador
+teclas y perilla
+  PASA  recorrió las pantallas (13 pantallas: 000 001 002 003 004 005 007 008 009 010 011 012 013)
+  PASA  la perilla cambió la frecuencia
+  PASA  sin eventos raros del emulador
+ajustes guardados
+  PASA  grabó solo dentro de la ventana, partiendo del respaldo del radio
+  PASA  la perilla cambió la frecuencia
+  PASA  al volver a prender muestra la frecuencia guardada
+  PASA  apagar sin cambios no graba nada
+  PASA  sin eventos raros del emulador
+modos FM / M17 / D-Star
+  PASA  recorrió FM -> M17 -> D-Star -> FM y menús (13 pantallas: 000 001 002 003 004 005 006 007 008 011 012 013 014)
+  PASA  sin eventos raros del emulador
+
+Resumen:
+  PASA  arranque
+  PASA  teclas
+  PASA  ajustes
+  PASA  modos
+Todo bien.

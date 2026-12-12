@@ -5,6 +5,32 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+## [0.2.0-alpha.1] - 2026-12-12
+
+Primera versión RF completa con **FM + M17 + D-Star** (sin DMR), interfaz OpenRTX original y 100% código abierto compatible con GPL-3.0.
+
+Verificado en los 3 niveles (12/12 tests unitarios Linux, pipeline DSP punto fijo OK, 4/4 pruebas en `dm32uv-qemu`) y flasheado en el DM-32UV por `/dev/ttyUSB0` (52/52 sectores verificados, 209 192 bytes, 112.5 KB de heap libre al arrancar). Detalle en `releases/v0.2.0-alpha.1/NOTAS.md`.
+
+Commits: `firmware` `0bf9c17e` (rama `all-in-fm-m17-dstar`, etiqueta `v0.2.0-alpha.1`), `miosix-kernel` `593d4d4a` (etiqueta `v0.1.0`).
+
+### Agregado
+
+- `firmware/`:
+  - Merge de OpenRTX PR #609 (`fsk4Hrc7000`, `Modulator_HRC7000`, `inputStream_HD2`, prioridades Miosix v3).
+  - Transceiver **FD6818** (MIT RadioFoundry) con autodetección RF-A/RF-B y parser solo-lectura de calibración de fábrica en `0xA7000` (`baofeng_cal`).
+  - Driver de baseband y audio **HR_C7000** (`hrc7000_dm32`, `radio_DM32UV`, `audio_DM32UV`, `outputStream_DM32UV` por FIFO de prompts) con FM analógico (12.5/25 kHz, CTCSS/DCS, 1750 Hz), captura discriminador a 8 kHz (IRQ 29) y protección de PTT por tráfico UART0 (50 ms).
+  - **M17 RX/TX:** TX hardware 4FSK (±2.4 kHz), RX softmodem 4FSK a 8 kHz (`Demodulator_HRC7000` + `air_softmodem`) y vocoder **Codec 2 3200 punto fijo** (`LGPL-2.1`, sin FPU).
+  - **D-Star DV RX/TX:** `OpMode_DSTAR`, TX GMSK polifásico por FM-RAM (`BT=0.45` RF-A / `BT=0.49` RF-B, ±1.2 kHz), RX softmodem GMSK + `dstar_stream` y vocoder **AMBE 2400 punto fijo** (`GPL-3.0`).
+  - UI OpenRTX: ciclo de modos `FM → M17 → DSTR → FM` en Macro Menu tecla `5`, pantalla principal de D-Star y submenú `Settings → D-Star`.
+- `tools/instalar-dm32uv.sh`: instalador y verificador nativo para Linux (`/dev/ttyUSB*`).
+- `tests/qemu/modos.sh`: prueba de nivel 3 que ejercita `FM → M17 → DSTR → FM` y menús en `dm32uv-qemu`.
+- `docs/CONTINUAR.md`: guía para clonar y continuar el desarrollo en otra PC.
+
+### Corregido
+
+- `tests/qemu/comun.sh`: soporte de rutas con espacios en las pruebas de QEMU.
+- `tools/emulador.sh`: ejecuta solo la suite `--suite OpenRTX` para correr pruebas unitarias rápido en Linux nativo.
+
 ## [0.1.0] - 2026-12-12
 
 Fase 1 (arranque) cerrada. Sin RF: nada recibe ni transmite.

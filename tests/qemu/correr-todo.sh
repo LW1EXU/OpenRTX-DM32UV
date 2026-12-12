@@ -8,7 +8,7 @@
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 total=0
 resumen=""
-for prueba in arranque teclas ajustes; do
+for prueba in arranque teclas ajustes modos; do
     bash "$AQUI/$prueba.sh"
     r=$?
     total=$((total + r))
