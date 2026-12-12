@@ -5,11 +5,19 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
-Fase 1 (arranque), todavía sin probar en el radio. Sin RF: nada transmite.
+## [0.1.0] - 2026-12-12
+
+Fase 1 (arranque) cerrada. Sin RF: nada recibe ni transmite.
+
+Verificado en el radio: flasheo por COM4 (31 sectores, comparados), arranca, colores bien (el panel es RGB), la
+perilla sube la frecuencia a la derecha, los ajustes siguen después de apagar y prender, la perilla de encendido apaga
+del todo. Detalle en `releases/v0.1.0/NOTAS.md`.
+
+Commits: `firmware` `ed7beb3a`, `miosix-kernel` `593d4d4a` (los dos con la etiqueta `v0.1.0`).
 
 ### Agregado
 
-- `firmware/`: objetivo `DM-32UV` (rama `fase-1-arranque`), compilado con miosix en la placa `hrc7000_dm32uv`:
+- `firmware/`: objetivo `DM-32UV` (rama `fase-1-arranque`, pasada a `main`), compilado con miosix en la placa `hrc7000_dm32uv`:
   - Pantalla ST7789V 240x320 por el controlador i8080 del HR_C7000; solo se mandan las filas que cambiaron.
   - Teclado 5x4 con SK1/SK2, perilla por interrupción (un paso por clic), luz de fondo por PWM y luz del teclado.
   - LED, batería (ADC canal 2), reloj interno.
