@@ -11,7 +11,8 @@ usa el mismo chip (HR_C7000); el trabajo es agregar el DM-32UV como radio nuevo 
 
 ## Estado
 
-Fase 0 (infraestructura). Ver [docs/PLAN.md](docs/PLAN.md).
+Fase 0 (infraestructura) cerrada: versión v0.0.0. Próxima: fase 1, arranque en el radio. Ver
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Carpetas
 
