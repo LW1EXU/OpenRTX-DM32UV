@@ -235,6 +235,7 @@ const char* settings_aprs_items[] =
     "Interval",
     "SmartBcn",
     "TX Delay",
+    "TX Engine",
     "Send Beacon"
 };
 
@@ -3437,6 +3438,9 @@ void ui_updateFSM(bool *sync_rtx)
                             state.settings.aprs_tx_delay_ms = (uint16_t)d;
                             break;
                         }
+                        case APRS_TXENGINE:
+                            state.settings.aprs_tx_engine = !state.settings.aprs_tx_engine;
+                            break;
                         default:
                             break;
                     }

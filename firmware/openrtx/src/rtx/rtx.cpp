@@ -25,6 +25,9 @@ extern "C" {
 void radio_dm32uv_rxSleep(bool sleep);
 bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw, uint16_t carrierMs,
                              const uint8_t *nrziBits, size_t nbits);
+bool radio_dm32uv_aprsTxFmRam(uint32_t hz, uint32_t powerMw, uint16_t carrierMs,
+                              const uint8_t *frame, size_t flen,
+                              uint16_t preambleFlags, uint16_t tailFlags);
 bool radio_dm32uv_isAmActive(void);
 void dm32uv_playRogerBeep(void);
 void dm32uv_playAlertBeep(void);
@@ -147,6 +150,7 @@ static void runAprsBeacon()
     txDelayMs = state.settings.aprs_tx_delay_ms;
     gpsSnap = state.gps_data;
     txPower = state.channel.power;
+    bool ddsEngine = state.settings.aprs_tx_engine != 0;
     pthread_mutex_unlock(&state_mutex);
 
     if (freq == 0u)
@@ -166,10 +170,13 @@ static void runAprsBeacon()
 
 #ifdef PLATFORM_DM32UV
     static uint8_t nrziBuf[640];
-    size_t nbits = aprs_encodeNrziBits(frame, flen, preambleFlags, 6u,
-                                       nrziBuf, sizeof(nrziBuf) * 8u);
-    if (nbits == 0u)
-        return;
+    size_t nbits = 0u;
+    if (ddsEngine) {
+        nbits = aprs_encodeNrziBits(frame, flen, preambleFlags, 6u,
+                                    nrziBuf, sizeof(nrziBuf) * 8u);
+        if (nbits == 0u)
+            return;
+    }
 
     currMode->disable();
     rtxStatus.opStatus = OFF;
@@ -177,7 +184,11 @@ static void runAprsBeacon()
     platform_ledOff(GREEN);
     platform_ledOn(RED);
     /* 40 ms clean carrier settle + HDLC preamble flags + stuffed AX.25 frame */
-    radio_dm32uv_aprsTxBits(freq, txPower, 40u, nrziBuf, nbits);
+    if (ddsEngine)
+        radio_dm32uv_aprsTxBits(freq, txPower, 40u, nrziBuf, nbits);
+    else
+        radio_dm32uv_aprsTxFmRam(freq, txPower, 40u, frame, flen,
+                                 preambleFlags, 6u);
     platform_ledOff(RED);
 
     /* Restore normal opMode and RX */

@@ -683,6 +683,10 @@ int _ui_getAprsValueName(char *buf, uint8_t max_len, uint8_t index)
         case APRS_TXDELAY:
             sniprintf(buf, max_len, "%u ms", (unsigned)last_state.settings.aprs_tx_delay_ms);
             break;
+        case APRS_TXENGINE:
+            sniprintf(buf, max_len, "%s", last_state.settings.aprs_tx_engine
+                                          ? "DDS" : "FM-RAM");
+            break;
         case APRS_BEACON:
             sniprintf(buf, max_len, "TX >");
             break;

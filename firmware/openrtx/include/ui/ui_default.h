@@ -198,6 +198,7 @@ enum settingsAprsItems
     APRS_INTERVAL,
     APRS_SMART,
     APRS_TXDELAY,
+    APRS_TXENGINE,
     APRS_BEACON
 };
 

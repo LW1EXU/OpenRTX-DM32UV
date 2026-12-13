@@ -79,7 +79,7 @@ typedef struct
             bcl_en          : 1,  // Busy Channel Lockout
             roger_beep      : 1,  // Roger beep tone on TX release
             aprs_smart      : 1,  // APRS SmartBeaconing (GPS speed/turn)
-            _dm32_res       : 1;
+            aprs_tx_engine  : 1;  // APRS TX: 0 = FM-RAM (3 kHz), 1 = FD6818 DDS
     uint8_t spk_gain;             // Digital DAC speaker level (0..100, default 100)
     uint8_t tot_idx         : 3,  // TOT: 0=Off,1=30s,2=60s,3=120s,4=180s,5=300s
             am_rx_mode      : 2,  // AM RX: 0=Auto(108-136M), 1=FM, 2=AM
@@ -140,7 +140,7 @@ static const settings_t default_settings =
     0,                            // Busy Channel Lockout off
     0,                            // Roger beep off
     0,                            // APRS SmartBeaconing off
-    0,                            // reserved
+    0,                            // APRS TX engine: FM-RAM (3 kHz)
     100,                          // Digital DAC speaker level 100%
     4,                            // TOT default 180s (protects PA at 10W)
     0,                            // AM RX Auto (108-136 MHz Airband)

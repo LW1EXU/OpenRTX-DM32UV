@@ -102,6 +102,15 @@ size_t aprs_modulateBell202(const uint8_t *ax25Frame, size_t frameLen,
                             uint16_t preambleFlags, uint16_t tailFlags,
                             aprsPcmSink_t sink, void *ctx);
 
+/* Same, with the peak amplitude of each tone (1200 Hz mark, 2200 Hz space) in
+ * PCM counts (max 32767). With direct FM (no radio pre-emphasis), a space peak
+ * 5.3 dB above the mark reproduces the standard 6 dB/octave pre-emphasis, so a
+ * receiver with de-emphasis hears both tones at the same level. */
+size_t aprs_modulateBell202Ex(const uint8_t *ax25Frame, size_t frameLen,
+                              uint16_t preambleFlags, uint16_t tailFlags,
+                              int16_t markPeak, int16_t spacePeak,
+                              aprsPcmSink_t sink, void *ctx);
+
 /* Streaming Bell 202 1200 baud multi-slicer quadrature I/Q demodulator (8 kHz). */
 typedef void (*aprsPacketCb_t)(const aprsPacket_t *pkt, void *ctx);
 
