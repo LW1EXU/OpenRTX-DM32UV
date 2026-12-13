@@ -12,3 +12,5 @@
 2026-12-13 15:24  OK     /dev/ttyUSB0  452102034104a8a6  build_dm32uv_diag/openrtx_dm32uv.bin
 2026-12-13 16:34  FALLA  /dev/ttyUSB0  de9195be7878829f  build_dm32uv_diag/openrtx_dm32uv.bin
 2026-12-13 16:47  OK     /dev/ttyUSB0  9784326109b229ab  build_dm32uv_diag/openrtx_dm32uv.bin
+2026-12-13 17:14  OK     /dev/ttyUSB0  7b46a84da815d67a  build_dm32uv_diag/openrtx_dm32uv.bin
+2026-12-13 17:18  OK     /dev/ttyUSB0  4b3f37cbed70aa10  releases/v0.3.0/openrtx-dm32uv-v0.3.0.bin

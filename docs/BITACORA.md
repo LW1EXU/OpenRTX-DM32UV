@@ -131,3 +131,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** afcap_diag.cpp, core/sysdiag.h, threads.c, rtx.cpp, ui.c, captura-af.py, docs/REVISION_V6.md
 - **Verificación:** Catch2 13/13; build normal, diag y Linux OK; QEMU 4/4 en normal y diag. Sin flashear.
 - **Siguiente paso:** Seguir con la revisión (NVM, Miosix de la placa, M17, APRS); medir en el equipo con SYS cuando el usuario lo autorice.
+
+## PASO #016 | 2026-12-13 17:20:35 -0300 | v6-dev | falla — Diag v6 colgó el equipo al arrancar; vuelta a v0.3.0
+
+- **Contexto:** `repo:main@32fb550 (1 modificados)` | Binario: `311600 B (sha256:b21cbac045fa)`
+- **Detalle:** La diag v6 (7b46a84d, con monitor SYS: hilo escritor y hilo de medición en prioridad 0) dejó el equipo sin teclas ni apagado y sin ninguna línea por UART; en QEMU andaba. Se regrabó la v0.3.0 publicada (4b3f37cb), 75/75 verificados. Nuevo método pedido por el usuario: partir de v0.3.0 y agregar las mejoras de a una, solo builds normales.
+- **Archivos:** releases/v0.3.0/openrtx-dm32uv-v0.3.0.bin
+- **Verificación:** flasheo 75/75 sectores iguales; prueba de uso pendiente del usuario
+- **Siguiente paso:** Rama desde v0.3.0; paso 1: fix TX D-Star bt50.
