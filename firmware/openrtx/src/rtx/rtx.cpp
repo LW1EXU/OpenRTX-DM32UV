@@ -31,6 +31,10 @@ bool platform_dm32uv_takeCmd(char *out, size_t n);
 void platform_dm32uv_benchPtt(uint32_t ms);
 void dstar_bench_setTone(uint16_t hz);
 int dstar_bench_report(char *out, size_t n);
+extern volatile uint8_t   dbg_uiStage;
+extern volatile long long dbg_uiTick;
+extern volatile uint8_t   dbg_mainStage;
+extern volatile long long dbg_mainTick;
 void dm32_dbg_puts(const char *s);
 void dm32uv_playRogerBeep(void);
 void dm32uv_playAlertBeep(void);
@@ -253,6 +257,17 @@ static void runBench(const char *cmd)
         int l = snprintf(reply, sizeof(reply), "\nBANCO DS ");
         dstar_bench_report(reply + l, sizeof(reply) - (size_t)l - 2u);
         strcat(reply, "\n");
+        dm32_dbg_puts(reply);
+        return;
+    }
+    if (strncmp(cmd, "EST", 3) == 0) {
+        /* Dónde está cada hilo y hace cuánto dio su última vuelta */
+        long long now = getTick();
+        snprintf(reply, sizeof(reply),
+                 "\nBANCO EST ui=%u hace=%lums main=%u hace=%lums modo=%u estado=%u\n",
+                 (unsigned)dbg_uiStage, (unsigned long)(now - dbg_uiTick),
+                 (unsigned)dbg_mainStage, (unsigned long)(now - dbg_mainTick),
+                 (unsigned)rtxStatus.opMode, (unsigned)rtxStatus.opStatus);
         dm32_dbg_puts(reply);
         return;
     }
