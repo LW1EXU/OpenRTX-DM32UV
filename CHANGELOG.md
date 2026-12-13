@@ -5,6 +5,64 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-13 (iteración v4 — monorepo unificado)
+
+Consolidación completa de los 3 repositorios (`OpenRTX-DM32UV`, `firmware` y `miosix-kernel`) en **un único repositorio** (sin submódulos) + mejoras mayores en APRS RX/TX, potencias calibradas de `50 mW` a `10 W`, seguridad de transmisión, GPS Maidenhead y recepción AM Banda Aérea.
+
+Verificado en los 3 niveles (**13/13** tests Catch2, binario C-SKY **305 120 B**, **4/4 PASA** en `dm32uv-qemu` con `pad_conflict=0` y `93 112 B` de heap libre) y flasheado en el Baofeng DM-32UV por `/dev/ttyUSB0` (**75/75** sectores verificados, `SHA-256: 4b3f37cbed70aa10...`). Detalle en `releases/v0.3.0/NOTAS.md`.
+
+### Agregado
+
+- **Monorepo único:** `firmware/` y `miosix-kernel/` integrados directamente dentro de `OpenRTX-DM32UV` (se elimina `.gitmodules`; basta un simple `git clone`).
+- **APRS RX por ruta I/Q directa (Bloque A1):** en FM con APRS habilitado, el FD6818 opera en `FD6818_MODE_DMR` (ruta I/Q directa hacia el ADC RF del HR_C7000) extrayendo audio plano de discriminador a 8 kHz (`MODEM_FM_RX_AUDIO`, `FM_BANDWIDTH=0x00`), audio al parlante vía DAC interno (`SPK_SOURCE=0`, `AUDIO_CONTROL_FM_PLAY`), bloqueo de `rxSleep` mientras APRS está activo y diagnóstico en vivo `AF: <muestras> L:<nivelAC> F:<flags> E:<err>` en `Menu → APRS`.
+- **APRS TX Delay hasta `1000 ms` + SmartBeaconing (Bloques A2 y B3):** ampliado `APRS_TX_DELAY_MAX_MS` de `500 ms` a `1000 ms` (`nrziBuf[640]`, hasta 5120 bits) y baliza adaptativa automática por velocidad/rumbo (`Settings → APRS → SmartBeacon`).
+- **9 niveles calibrados de potencia (`50 mW` a `10 W`, Bloque A3):** `50 mW, 100 mW, 250 mW, 500 mW, 1 W, 2.5 W, 5 W, 8 W, 10 W` usando la calibración de fábrica (`bf_cal_power` + `bf_cal_power_level(0..8)`), selector en Macro tecla `6` y `Settings → Radio → Power`, más lectura `PA DAC` en `Menu → Info`.
+- **TOT y BCL en FM, M17 y D-Star (Bloque B1):** Time-Out Timer (`Off / 30s / 60s / 120s / 180s / 300s`, default `180s`) y Busy Channel Lockout con banner rojo (`TOT TIMEOUT` / `BUSY LOCKOUT`) y tono de alerta 600 Hz.
+- **Key Beep, Roger Beep y Alert Beep (Bloque B2):** generación por bloques FIFO de 16 muestras respetando `AUDIO_CONTROL_FM_PLAY` y `codec_running()`.
+- **GPS Locator Maidenhead 6 caracteres (Bloque B3):** cálculo y visualización en vivo (`Grid: GF05tj`) en `Menu → GPS`.
+- **AM Banda Aérea 108–136 MHz, solo RX (Bloque C1):** `CONFIG_AM_RX=1` activo en `fd6818` con AGC de 42 pasos (`-93..0 dB`) y `FD6818_BW_AM`, `vhf_minFreq = 108`, badge verde `AM AIR [RX]`, `Settings → Radio → AM Airband` (`Auto / FM / AM`) y bloqueo estricto de TX fuera de bandas de radioaficionados.
+- **Infraestructura de continuidad paso a paso:** `AGENTS.md`, `docs/ESTADO_ACTUAL.md`, `docs/BITACORA.md`, `docs/PLAN_V4.md` y script `tools/registrar-paso.sh`.
+
+## [0.2.0-alpha.4] - 2026-12-13 (iteración v3 — estabilidad RTOS + APRS DDS + M17 SoftViterbi)
+
+Flasheado en el DM-32UV por `/dev/ttyUSB0` (`74/74` sectores verificados, `299 960 B`, `SHA-256: 7940e523b5063def...`, 13/13 Catch2, 4/4 QEMU).
+
+### Corregido
+
+- **Auditoría integral de estabilidad RTOS (12 bugs críticos de cuelgues y apagado):**
+  - Sincronización de shadow `AUDIO_CONTROL` + timeout 100 ms en `hd2mic_sync` (`inputStream_HD2.cpp`).
+  - Eliminación de race condition en `codec_stop()` / `pthread_join()`.
+  - Aumento de `RTX_THREAD_STKSIZE` de 4 KB a **8 KB** y buffers pesados fuera del stack.
+  - Timeouts explícitos en FM-RAM y FIFO de prompts; mutex en `audio_path.cpp`.
+  - Guardas de rechazo de TX y filtro de BREAK `0x00` en UART0 dentro de `platform_getPttStatus()`.
+  - Apagado *lock-free* desde `main_thread` para garantizar respuesta inmediata de la perilla de encendido.
+- **APRS TX limpio sin zumbido:** transmisión Bell 202 directa por hardware DDS Tone1 del FD6818 (`0x70`/`0x71`, micrófono silenciado con `0x30=0xC3FA`) temporizada sobre el reloj de 64 bits de Miosix a 1200 baudios exactos.
+- **M17 RX:** nuevo `SoftDemod8k` + `SoftViterbi` (`uint32_t`), `PROMPT_CHUNK=16`, jitter buffer 16, ancho IF `bw_fm_25k`.
+- **D-Star reflectores:** asignación correcta de `RPT1`/`RPT2` columna 8, `DSTAR_FLAG_REPEATER` y preámbulo de 120 ms.
+
+## [0.2.0-alpha.3] - 2026-12-13 (iteración v2 — APRS UI + M17 FM-RAM + D-Star AMBE AGC/PLC)
+
+Flasheado en el DM-32UV por `/dev/ttyUSB0` (`SHA-256: b051d1c5e6d24810...`).
+
+### Agregado y corregido
+
+- **APRS:** control `TX Delay` `0–500 ms` y pantalla `Menu → APRS` (APRS Last Heard) integrada en la UI nativa de OpenRTX.
+- **M17 TX:** motor FM-RAM polifásico RRC wideband (IRQ 29) seleccionable junto al motor HW 4FSK + control independiente de polaridad TX/RX y trim de desviación.
+- **D-Star AMBE 2400:** optimización del vocoder punto fijo con AGC TX en Q8 y PLC (Packet Loss Concealment) en RX.
+- **UI:** corrección de la línea marcadora de volumen en la barra inferior y despertar de pantalla al girar perilla de volumen.
+
+## [0.2.0-alpha.2] - 2026-12-13 (iteración v1 — UI 240×320 + Dual Watch + Reflectores + GPS/APRS)
+
+Flasheado en el DM-32UV por `/dev/ttyUSB0` (`SHA-256: f92dda1fca406324...`).
+
+### Agregado y corregido
+
+- **FM RX:** corrección del LED verde de recepción permanentemente encendido en FM (ahora responde al squelch real).
+- **UI 240×320 adaptada al DM-32UV:** tipografía y menús redimensionados para lectura cómoda, S-Meter y barra de volumen/squelch reubicados en la parte inferior con escala visible, y despertar de pantalla con perilla.
+- **Dual Watch:** alternancia automática VFO A / VFO B desde tecla `0` en Macro Menu con tarjetas dobles en pantalla.
+- **Reflectores M17 y D-Star:** pantallas interactivas dedicadas para enlazar/desenlazar reflectores directamente desde el equipo (`[#] Reflector`).
+- **GPS (`ATGM336H`) y APRS inicial:** driver UART1 + pin `PTB12` active-low, pantalla `Menu → GPS` y soporte base de APRS sobre FM.
+
 ## [0.2.0-alpha.1] - 2026-12-12
 
 Primera versión RF completa con **FM + M17 + D-Star** (sin DMR), interfaz OpenRTX original y 100% código abierto compatible con GPL-3.0.

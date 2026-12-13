@@ -22,7 +22,7 @@ import zlib
 
 GW, GH = 256, 320
 W, H = 240, 320
-FRANJA = (60, 106)  # filas de la frecuencia en la pantalla principal
+FRANJA = (112, 168)  # filas de la frecuencia en la pantalla principal (24pt centrada)
 
 
 def leer(path):

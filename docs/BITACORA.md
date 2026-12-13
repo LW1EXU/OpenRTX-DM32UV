@@ -1,0 +1,77 @@
+# Bitácora Técnica Paso a Paso — OpenRTX DM-32UV
+
+Registro cronológico e incremental de cada paso de diseño, código, compilación, verificación y prueba en campo.
+Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de este archivo.
+
+---
+
+## PASO #001 | 2026-12-12 | v0.2.0-alpha.1 | BASE — Port inicial FM + M17 + D-Star en DM-32UV
+
+- **Contexto:** `fw:all-in-fm-m17-dstar@0bf9c17e` | Base sobre port HD2 + RadioFoundry specs.
+- **Detalle:** Primer firmware funcional con pantalla ST7789V 240×320, teclado 5×4, perilla rotativa, EEPROM en `0xFE0000–0xFEFFFF`, FD6818A/B, HR_C7000 baseband, FM, M17 y D-Star AMBE-2400 punto fijo.
+- **Verificación:** 12/12 Catch2, 4/4 QEMU, flasheado (`52/52` sectores).
+- **Siguiente paso:** Corregir hallazgos de las primeras pruebas reales en campo (Plan v1).
+
+## PASO #002 | 2026-12-13 | v1 | CODE+FLASH — Plan v1: LED FM, UI grande, S-Meter inferior, Dual Watch, GPS, APRS y Reflectores
+
+- **Contexto:** `fw:all-in-fm-m17-dstar`
+- **Detalle:** Corregido LED verde pegado en FM RX; S-Meter y barra de volumen/squelch movidos a la parte inferior con escala S0..S9+20; tipografía y layout escalados para 240×320; Dual Watch VFO A/B; driver GPS `ATGM336H`; soporte inicial APRS TX/RX; menú Reflector para D-Star y M17; despertar de backlight.
+- **Verificación:** 13/13 Catch2, 4/4 QEMU, flasheado al handy.
+- **Siguiente paso:** Resolver M17 TX, optimización MBE D-Star, APRS RX visible y barra de volumen (Plan v2).
+
+## PASO #003 | 2026-12-13 | v2 | CODE+FLASH — Plan v2: M17 TX wideband + HW 4FSK, MBE Opt D-Star, APRS TX Delay 0–500 ms y Last Heard
+
+- **Contexto:** `fw:all-in-fm-m17-dstar` | Binario: `296 216 B`
+- **Detalle:** Eliminado race mic/FM_PTT en M17 TX; agregados `FM_DEV_COEF=0xF0A20` (25 kHz) + motor alternativo `HW 4FSK` + `TX Pol`/`RX Pol` independientes + `TX Test`; agregado HPF 236 Hz + AGC Q8 TX + PLC nativo RX en D-Star MBE; agregado `TX Delay` 0–500 ms y pantalla `Menu → APRS` (*Last Heard*); visible la línea de volumen (`Spk Gain` + `Vol Bar`); despertar con pantalla bloqueada.
+- **Verificación:** 13/13 Catch2, 4/4 QEMU, flasheado (`73/73` sectores).
+- **Resultado en campo (usuario):** M17 TX **"espectacular"**, D-Star muy bien, barra de volumen visible; pero APRS TX salía con zumbido, APRS RX no decodificaba, M17 RX tenía voz ronca, reflectores no linkeaban y el handy se bloqueaba con LED rojo fijo sin apagar por perilla.
+- **Siguiente paso:** Resolver APRS TX/RX, M17 RX, reflectores y auditar completamente el bloqueo (v3).
+
+## PASO #004 | 2026-12-13 | v3 | CODE — Mejoras de RF/DSP: APRS Tone1 DDS + I/Q 6 slicers, M17 SoftDemod8k/SoftViterbi/FIFO y Reflectores
+
+- **Contexto:** `fw:all-in-fm-m17-dstar`
+- **Detalle:**
+  1. APRS TX pasado a hardware Tone1 DDS del FD6818 (`0x70`/`0x71`, `0x30=0xC3FA`, ganancia 66, 1200 baud por `miosix::getTime()`).
+  2. APRS RX reescrito con demodulador en cuadratura I/Q de 6 slicers (-3 dB..+6 dB twist) + contador diagnóstico `AF: F: E:`.
+  3. M17 RX: `PROMPT_CHUNK` bajado de 32 a 16 muestras (evita overflow FIFO de 32 B), `BUF_SIZE` Codec2 subido de 4 a 16 tramas + prebuffer de 2 tramas, RX IF `bw_fm_25k`, nuevo `SoftDemod8k.hpp` + `SoftViterbi` con métrica `uint32_t`.
+  4. Reflectores: corregido `state.txDisable` al volver de `MENU_REFLECTOR` en `ui.c`, `RPT1`/`RPT2` columna 8 + `DSTAR_FLAG_REPEATER` + preámbulo 120 ms en D-Star, y `"UNLINK"` + ventana de 250 ms post-PTT en M17.
+- **Archivos:** `fd6818.h/.c`, `aprs.h/.c`, `radio_DM32UV.cpp`, `hrc7000_dm32.cpp`, `outputStream_DM32UV.cpp`, `audio_codec.c`, `Viterbi.hpp`, `FrameDecoder.hpp/.cpp`, `SoftDemod8k.hpp`, `Demodulator_HRC7000.cpp`, `OpMode_M17.cpp`, `OpMode_DSTAR.cpp`, `OpMode_FM.cpp`, `ui.c`, `ui_menu.c`, `reflectors.c`, `dm32uv_dsp_test.cpp`.
+- **Verificación:** 13/13 Catch2, C-SKY OK, 4/4 QEMU.
+- **Siguiente paso:** Auditoría completa de estabilidad antes de flashear v3.
+
+## PASO #005 | 2026-12-13 12:38 -0300 | v3 | CODE+TEST — Auditoría integral de estabilidad, deadlocks, stacks y apagado seguro
+
+- **Contexto:** `fw:all-in-fm-m17-dstar@0bf9c17e` | Binario: `299 960 B (sha256:7940e523b506)`
+- **Detalle:**
+  1. Corregido deadlock probado en M17/D-Star TX: `fmtxStart()` lee `PCM_EN` real en HW, `fmtxStop()` nunca apaga `PCM_EN` si `AUDIO_CONTROL_CAP` sigue activo, `hd2mic_sync()` usa `IRQglobalIrqUnlockAndTimedWait` (100 ms) y registra `HD2_IRQ_PCM_CAP` una sola vez.
+  2. Eliminado race `pthread_detach`/`pthread_join` en `audio_codec.c` (`threadJoinable` + `activeStream` terminado antes de `pthread_join`).
+  3. Eliminado stack overflow de `rtx_thread`: buffers grandes de `FrameDecoder`, `OpMode_M17` (`m17ProbeDec`) y `SoftDemod8k` movidos fuera del stack; `RTX_THREAD_STKSIZE` 4 KB → 8 KB, `UI_THREAD_STKSIZE` 2 KB → 3 KB.
+  4. Agregados timeouts en `fmtxPushSymbol`/`afsk_push_pcm` (250 ms) y `pushPromptChunk` (60 ms), mutex en `audio_path.cpp`, verificación `radio_getStatus() == TX` en los 3 modos, filtrado de byte `0x00` BREAK UART0 en `platform_getPttStatus()` y lectura *lock-free* de perilla de apagado en `main_thread` + corte inmediato de PA en `platform_terminate()`.
+- **Archivos:** `inputStream_HD2.cpp`, `hrc7000_dm32.cpp`, `outputStream_DM32UV.cpp`, `audio_codec.c`, `audio_path.cpp`, `threads.h`, `threads.c`, `FrameDecoder.hpp/.cpp`, `SoftDemod8k.hpp`, `OpMode_M17.cpp`, `OpMode_DSTAR.cpp`, `OpMode_FM.cpp`, `Modulator_HRC7000.cpp`, `radio_DM32UV.cpp`, `platform.c`, `tests/qemu/ajustes.sh`.
+- **Verificación:** Catch2 `13/13 OK`, C-SKY `299 960 B` (0 errores), QEMU `4/4 PASA`, `pad_conflict=0`, `93 112 B` heap libre.
+- **Siguiente paso:** Flashear v3 al DM-32UV y probar en campo.
+
+## PASO #006 | 2026-12-13 12:46 -0300 | v3 | FLASH+CAMPO — Flasheo v3 (74/74 sectores) y diagnóstico de APRS RX
+
+- **Contexto:** `fw:all-in-fm-m17-dstar@0bf9c17e` | Binario: `299 960 B (sha256:7940e523b506)`
+- **Detalle:** Flasheo exitoso en `/dev/ttyUSB0` (`74/74` sectores verificados en 23 s). Feedback del usuario: el decodificador de APRS RX sigue sin decodificar en campo; solicita además: (a) infraestructura de registro paso a paso para continuidad entre modelos, (b) análisis completo de capacidades hardware del DM-32UV (sin DMR), (c) más rangos de potencia incluyendo mínimo en mW hasta 10 W, y (d) ampliar APRS TX Delay hasta 1000 ms.
+- **Causa raíz hallada para APRS RX:** en `OpMode_FM`, el FD6818 seguía en `FD6818_MODE_FM` (no entrega I/Q al ADC RF del HR_C7000) y `FM_BANDWIDTH` quedaba en `0x4F` en vez de `0x00` plano; además `SPK_SOURCE=1` conmutaba al abrir squelch. La solución probada es activar `FD6818_MODE_DMR` (ruta I/Q que ya funciona en M17/D-Star) + `FM_BANDWIDTH=0x00` cuando `APRS En = On` en FM, reproduciendo el audio FM por el DAC interno del HR_C7000 (`SPK_SOURCE=0`, `AUDIO_CONTROL_FM_PLAY`).
+- **Archivos:** `AGENTS.md`, `OpenRTX-DM32UV/AGENTS.md`, `docs/ESTADO_ACTUAL.md`, `docs/BITACORA.md`, `tools/registrar-paso.sh`, `docs/PLAN_V4.md`.
+- **Verificación:** Infraestructura de continuidad creada; plan v4 listo para aprobación.
+- **Siguiente paso:** Aprobar `PLAN_V4.md` (definir alcance exacto de v4) y comenzar ejecución del Bloque A (APRS RX I/Q, TX Delay 1000 ms, rangos de potencia mW..10 W).
+
+## PASO #007 | 2026-12-13 13:28:40 -0300 | v4 | CODE — Implementacion completa Plan v4 (Bloque A + Bloque B + AM Banda Aerea 108-136 MHz)
+
+- **Contexto:** `fw:all-in-fm-m17-dstar@0bf9c17e (53 modificados)` | Binario: `305120 B (sha256:4b3f37cbed70)`
+- **Detalle:** A1: Ruta APRS RX por I/Q FD6818_MODE_DMR -> HR_C7000 RF_ADC -> MODEM_FM_RX_AUDIO plano 8 kHz + audio parlante via DAC interno (SPK_SOURCE=0, AUDIO_CONTROL_FM_PLAY), rxSleep protegido, diagnostico en vivo L:<afLvl> en Menu->APRS. A2: APRS TX Delay ampliado a 0..1000 ms (nrziBuf 640 B / 5120 bits). A3: 9 niveles de potencia calibrados (50/100/250/500 mW, 1/2.5/5/8/10 W) via bf_cal_power + bf_cal_power_level(0..8), selector en Macro 6 y Settings->Radio->Power, y diagnostico PA DAC en Menu->Info. B1: TOT (Off/30/60/120/180/300 s, default 180 s) + BCL en los 3 modos con banner rojo en UI. B2: Key Beep, Roger Beep y Alert Beep (TOT/BCL) en bloques FIFO de 16 muestras sin bloquear cuando PTT sigue apretado en alerta. B3: Locator Maidenhead 6 caracteres (ej. GF05tj) en Menu->GPS + APRS SmartBeaconing en threads.c. C1: AM Banda Aerea RX-only (108-136 MHz) con CONFIG_AM_RX=1 activo (fix guard #ifndef en fd6818/config.h), AGC 42 pasos, badge AM AIR [RX] y Settings->Radio->AM Airband.
+- **Archivos:** settings.h, rtx.h, rtx.cpp, threads.c, aprs.h, aprs.c, OpMode_FM.cpp, OpMode_M17.cpp, OpMode_DSTAR.cpp, radio_DM32UV.cpp, audio_DM32UV.cpp, fd6818/config.h, dm32uv_stubs.c, hwconfig.c, CMakeLists.txt, ui_default.h, ui.c, ui_main.c, ui_menu.c, dm32uv_dsp_test.cpp
+- **Verificación:** Catch2 13/13 OK; C-SKY build limpio 305120 B (0 errores, CONFIG_AM_RX=1 verificado); QEMU 4/4 PASA (arranque, teclas, ajustes, modos, pad_conflict=0, heap libre 93112/98168 B); capturas teclas/hoja.png y modos/hoja.png inspeccionadas sin solapes.
+- **Siguiente paso:** Confirmacion del usuario para flashear v4 en /dev/ttyUSB0 y pruebas en campo (APRS RX/TX 1000 ms, potencias 50 mW..10 W, TOT/BCL/Roger Beep, GPS Maidenhead y AM Banda Aerea).
+
+## PASO #008 | 2026-12-13 13:33:17 -0300 | v4 | FLASH — Flasheo exitoso de v4 en Baofeng DM-32UV (/dev/ttyUSB0)
+
+- **Contexto:** `fw:all-in-fm-m17-dstar@0bf9c17e (53 modificados)` | Binario: `305120 B (sha256:4b3f37cbed70)`
+- **Detalle:** Flasheado build_dm32uv/openrtx_dm32uv.bin (305120 B, 75 sectores 0x00C000-0x056FFF, SHA-256 4b3f37cbed70aa103f6f35b1676630d17225e87c42c1d0ad9f6ad993f475d181) en /dev/ttyUSB0 a 250000 baud sin tocar bootloader (< 0xC000) ni data flash.
+- **Archivos:** build_dm32uv/openrtx_dm32uv.bin, releases/registro-flasheos.txt
+- **Verificación:** 75/75 sectores escritos y comparados OK en 23 s (JEDEC c84014).
+- **Siguiente paso:** Pruebas en campo de v4 (APRS RX I/Q + TX 1000 ms, potencias 50 mW..10 W, TOT/BCL/Roger Beep, GPS Maidenhead, AM Banda Aerea) y consolidacion en repositorio unico GitHub.

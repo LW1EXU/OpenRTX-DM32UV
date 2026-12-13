@@ -14,15 +14,18 @@ echo "modos FM / M17 / D-Star"
 ESPERA="-1:0:1:30:400:0"
 SK1_LATCH="-1:0:1:19:900:400"
 SK1_CORTA="-1:0:1:19:80:400"
+SK2_LARGA="-1:0:1:20:900:450"
 TECLA_5="2:8:1:19:80:450"
+NUMERAL="2:10:1:18:80:450"
 VERDE="2:7:1:17:60:300"
 ABAJO="2:11:1:18:60:250"
 ROJO="2:10:1:17:60:300"
 
-# FM -> (latch) M17 -> (unlatch, ver M17) -> (latch) D-Star -> (unlatch, ver D-Star)
-# -> Menu -> Settings (3x abajo) -> D-Star (4x abajo) -> volver
-export DM32_KEYSEQ="$ESPERA;$SK1_LATCH;$TECLA_5;$SK1_CORTA;$SK1_LATCH;$TECLA_5;$SK1_CORTA;$VERDE;$ABAJO;$ABAJO;$ABAJO;$VERDE;$ABAJO;$ABAJO;$ABAJO;$ABAJO;$VERDE;$ROJO;$ROJO;$ROJO"
-correr 28 "$SAL"
+# FM -> (latch) M17 -> (unlatch, ver M17) -> # (Reflector M17) -> ROJO
+# -> (latch) D-Star -> (unlatch, ver D-Star) -> # (Reflector D-Star) -> ROJO
+# -> SK2 larga (Dual Watch ON, ver tarjetas A/B) -> Menu -> APRS (4x abajo) -> ROJO -> Info (6x abajo)
+export DM32_KEYSEQ="$ESPERA;$SK1_LATCH;$TECLA_5;$SK1_CORTA;$NUMERAL;$ROJO;$SK1_LATCH;$TECLA_5;$SK1_CORTA;$NUMERAL;$ROJO;$SK2_LARGA;$VERDE;$ABAJO;$ABAJO;$ABAJO;$ABAJO;$VERDE;$ROJO;$ABAJO;$ABAJO;$ABAJO;$ABAJO;$ABAJO;$ABAJO;$VERDE;$ROJO;$ROJO"
+correr 36 "$SAL"
 
 p=$($PANTALLA hoja "$SAL/pantalla.raw" "$SAL/hoja.png")
 cuantas=$(echo "$p" | cut -d' ' -f1)

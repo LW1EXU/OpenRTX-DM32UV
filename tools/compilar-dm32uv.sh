@@ -4,16 +4,37 @@
 set -euo pipefail
 PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HERRAMIENTAS="$(cd "$PROYECTO/.." && pwd)/herramientas"
-if [ -d "$HERRAMIENTAS/toolchains/csky-miosix-elf-se/bin" ]; then
-    export PATH="$HERRAMIENTAS/toolchains/csky-miosix-elf-se/bin:$PATH"
-fi
+for p in \
+    "$HERRAMIENTAS/toolchains/csky-miosix-elf-se/bin" \
+    "$HOME/toolchains/csky-miosix-elf-se/bin" \
+    "/opt/csky-miosix-elf-se/bin"; do
+    if [ -d "$p" ]; then
+        export PATH="$p:$PATH"
+    fi
+done
 if [ -d "$HERRAMIENTAS/lib/x86_64-linux-gnu" ]; then
     export LD_LIBRARY_PATH="$HERRAMIENTAS/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
 fi
+if [ -d "$PROYECTO/firmware/platform/targets/DM-32UV" ]; then
+    FIRMWARE="$PROYECTO/firmware"
+elif [ -d "$PROYECTO/../OpenRTX-DM32UV-firmware/platform/targets/DM-32UV" ]; then
+    FIRMWARE="$(cd "$PROYECTO/../OpenRTX-DM32UV-firmware" && pwd)"
+else
+    echo "No se encontró el árbol de firmware DM-32UV" >&2
+    exit 1
+fi
+if [ -d "$PROYECTO/miosix-kernel/miosix" ]; then
+    MIOSIX="$PROYECTO/miosix-kernel/miosix"
+elif [ -d "$PROYECTO/../OpenRTX-DM32UV-miosix/miosix" ]; then
+    MIOSIX="$(cd "$PROYECTO/../OpenRTX-DM32UV-miosix/miosix" && pwd)"
+else
+    echo "No se encontró miosix-kernel/miosix" >&2
+    exit 1
+fi
 cd "$PROYECTO"
-VERSION="$(git -C firmware describe --always --dirty 2>/dev/null || echo dev)"
-cmake -S firmware/platform/targets/DM-32UV -B build_dm32uv -G Ninja \
-    -DMIOSIX_KPATH="$PROYECTO/miosix-kernel/miosix" \
+VERSION="$(git -C "$FIRMWARE" describe --always --dirty 2>/dev/null || echo dev)"
+cmake -S "$FIRMWARE/platform/targets/DM-32UV" -B build_dm32uv -G Ninja \
+    -DMIOSIX_KPATH="$MIOSIX" \
     -DGIT_VERSION="$VERSION" >/dev/null
 ninja -C build_dm32uv
 csky-miosix-elf-size build_dm32uv/openrtx_dm32uv.elf

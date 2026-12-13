@@ -1,0 +1,19 @@
+Verificación OpenRTX-DM32UV v0.3.0 (iteración v4) — 2026-12-13
+
+=== Nivel 1: Catch2 (Linux host) ===
+13/13 tests OK (0 Fail), incluyendo DM-32UV DSP & Protocol Test (APRS 1000 ms, Maidenhead GF05tj/JJ00aa, afLevel).
+
+=== Nivel 2: Compilación C-SKY (ck803se) ===
+openrtx_dm32uv.bin: 305120 bytes (75 sectores de 4 KB)
+text=296316  data=8800  bss=186504  total=491620
+SHA-256: 4b3f37cbed70aa103f6f35b1676630d17225e87c42c1d0ad9f6ad993f475d181
+
+=== Nivel 3: dm32uv-qemu ===
+arranque: PASA (miosix arrancó, APB 84 MHz, 5 pantallas, Available heap 93112 / 98168 Bytes, pad_conflict=0)
+teclas:   PASA (18 pantallas, perilla cambió frecuencia, sin eventos raros)
+ajustes:  PASA (grabó solo dentro de 0xFE0000-0xFEFFFF, persistencia OK, apagar sin cambios no graba)
+modos:    PASA (30 pantallas, FM -> M17 -> D-Star -> FM y menús, sin eventos raros)
+Resumen:  4/4 PASA
+
+=== Hardware real (/dev/ttyUSB0) ===
+75 sectors written, all 75 the same as the file, 23 s (JEDEC ID c84014)
