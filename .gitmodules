@@ -1,0 +1,8 @@
+[submodule "firmware"]
+	path = firmware
+	url = https://github.com/LW1EXU/OpenRTX-DM32UV-firmware.git
+	branch = all-in-fm-m17-dstar
+[submodule "miosix-kernel"]
+	path = miosix-kernel
+	url = https://github.com/LW1EXU/OpenRTX-DM32UV-miosix.git
+	branch = main
