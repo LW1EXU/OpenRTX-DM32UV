@@ -265,8 +265,8 @@ static void runBench(const char *cmd)
     uint32_t seq  = benchParam(cmd, "n", benchSeq + 1u);
     uint32_t freq = benchParam(cmd, "f", 144390000u);
     uint32_t pw   = benchParam(cmd, "p", 100u);
-    uint32_t g1   = benchParam(cmd, "g1", 66u);
-    uint32_t g2   = benchParam(cmd, "g2", 66u);
+    uint32_t g1   = benchParam(cmd, "g1", 32u);
+    uint32_t g2   = benchParam(cmd, "g2", 32u);
     uint32_t pre  = benchParam(cmd, "pre", 30u);
     uint32_t tail = benchParam(cmd, "tail", 6u);
     uint32_t car  = benchParam(cmd, "car", 40u);
