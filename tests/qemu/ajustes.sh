@@ -28,12 +28,12 @@ fi
 # alimentación, así que el firmware reinicia con la perilla todavía apagada:
 # esos reinicios tocan pines del LCD desde el bootloader (pad_conflict alto).
 DM32_SPINOR="$SAL/flash-0.bin" DM32_SPINOR_OUT="$SAL/flash-1.bin" DM32_SPINOR_SYNC=1 \
-DM32_KNOB="7000:+3" DM32_KNOB_EDGE_MS=8 DM32_PINSEQ="11000:16:1" \
-    correr 15 "$SAL/vuelta-1"
-# Vuelta 2: sin cambios, y apaga a los 7 s; no tiene que grabar nada
+DM32_KNOB="8000:+3" DM32_KNOB_EDGE_MS=8 DM32_PINSEQ="12000:16:1" \
+    correr 16 "$SAL/vuelta-1"
+# Vuelta 2: sin cambios, y apaga a los 9 s; no tiene que grabar nada
 DM32_SPINOR="$SAL/flash-1.bin" DM32_SPINOR_OUT="$SAL/flash-2.bin" DM32_SPINOR_SYNC=1 \
-DM32_PINSEQ="7000:16:1" \
-    correr 10 "$SAL/vuelta-2"
+DM32_PINSEQ="9000:16:1" \
+    correr 12 "$SAL/vuelta-2"
 
 if [ -e "$SAL/flash-1.bin" ]; then
     if python3 "$PROYECTO/tests/qemu/comparar-flash.py" "$SAL/flash-0.bin" "$SAL/flash-1.bin" \

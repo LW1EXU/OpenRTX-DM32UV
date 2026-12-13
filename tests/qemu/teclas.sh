@@ -15,8 +15,8 @@ VERDE="2:7:1:17:60:300"
 ABAJO="2:11:1:18:60:300"
 ROJO="2:10:1:17:60:300"
 export DM32_KEYSEQ="$ESPERA;$VERDE;$ABAJO;$VERDE;$ROJO;$ROJO"
-export DM32_KNOB="11000:+3" DM32_KNOB_EDGE_MS=8
-correr 16 "$SAL"
+export DM32_KNOB="14000:+3" DM32_KNOB_EDGE_MS=8
+correr 22 "$SAL"
 
 p=$($PANTALLA hoja "$SAL/pantalla.raw" "$SAL/hoja.png")
 cuantas=$(echo "$p" | cut -d' ' -f1)

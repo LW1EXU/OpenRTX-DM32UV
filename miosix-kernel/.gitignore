@@ -1,0 +1,26 @@
+# Exclude doxygen
+doc/doxygen/html/*
+
+# Exclude temporary files
+main.elf
+main.bin
+main.uf2
+main.hex
+main.map
+romfs.bin
+image.bin
+image.uf2
+*.o
+*.a
+*.d
+
+# Exclude build directories and host executables
+tools/bin2uf2/bin2uf2
+
+# Exclude all build directories
+build
+
+# Exclude Mac OS X temporary
+._*
+.DS_Store
+build-docker/

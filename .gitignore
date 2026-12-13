@@ -1,4 +1,4 @@
-# Submódulos registrados en .gitmodules: firmware/ y miosix-kernel/
+# Monorepo unificado: firmware/ y miosix-kernel/ viven dentro de este repo
 
 # Referencias de otros proyectos: se bajan con su commit (referencias/ORIGEN.md)
 referencias/*/
@@ -6,8 +6,10 @@ referencias/*/
 # El respaldo es de este radio: no va al repositorio (ver respaldo-radio/LEEME.md)
 respaldo-radio/*.bin
 
-# Compilaciones
+# Compilaciones y caches de meson
 build*/
+firmware/build*/
+firmware/subprojects/packagecache/
 *.o
 *.elf
 *.map
