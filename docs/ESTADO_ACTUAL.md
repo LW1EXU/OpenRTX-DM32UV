@@ -1,8 +1,8 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
 **Última actualización:** 2026-12-13  
-**Versión flasheada en el handy:** **v0.3.1** (`87d7a8cf…`, 76/76 sectores verificados) — referencia actual, ver [`VERSIONES.md`](VERSIONES.md)
-**Trabajo en curso:** banco por cable para D-Star (RX y TX), después M17.
+**Versión flasheada en el handy:** v0.3.1 + banco D-Star + RX D-Star sin cortes + TX bt50 + marcas EST (`cb4e75b0…`, commit `7c92e6b`, sin etiquetar todavía). Todo anduvo en uso real.
+**Próximo (propuesto, sin aprobar):** cerrarla como v0.3.2; luego (1) medir tiempo del encoder AMBE en TX (sospecha del congelamiento en D-Star), (2) ID-51 oye tapado y sin indicativo, (3) banco M17. Ver bitácora pasos #012-#013 y `VERSIONES.md`.
 
 ---
 
