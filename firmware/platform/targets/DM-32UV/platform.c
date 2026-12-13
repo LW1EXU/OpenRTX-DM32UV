@@ -10,6 +10,7 @@
  * Hardware facts: RadioFoundry docs/spec/hardware-dm32.md (MIT), "RF <n>".
  */
 
+#include <string.h>
 #include "interfaces/platform.h"
 #include "interfaces/nvmem.h"
 #include "interfaces/audio.h"
@@ -82,6 +83,59 @@ bool platform_pwrButtonStatus()
     return gpio_readPin(PWR_SW) == 0; /* 1 = knob turned off (RF 6.5) */
 }
 
+/* --- Banco APRS: órdenes de texto por el cable de programación ---
+ * Los bytes que ya se leen y descartan en platform_getPttStatus() se juntan en
+ * una línea; al llegar '\n' queda una orden lista para rtx (sin hilos nuevos). */
+static char benchLine[64];
+static uint8_t benchLen = 0u;
+static char benchCmd[64];
+static volatile bool benchReady = false;
+
+static inline uint32_t benchIrqOff(void)
+{
+    uint32_t psr;
+    __asm__ volatile("mfcr %0, psr\n\tpsrclr ie" : "=r"(psr) : : "memory");
+    return psr;
+}
+
+static inline void benchIrqRestore(uint32_t psr)
+{
+    __asm__ volatile("mtcr %0, psr" : : "r"(psr) : "memory");
+}
+
+static void benchByte(uint8_t b)
+{
+    if ((b == '\n') || (b == '\r')) {
+        if ((benchLen > 0u) && !benchReady) {
+            memcpy(benchCmd, benchLine, benchLen);
+            benchCmd[benchLen] = '\0';
+            benchReady = true;
+        }
+        benchLen = 0u;
+        return;
+    }
+    if ((b < 0x20u) || (b > 0x7Eu)) {
+        benchLen = 0u;
+        return;
+    }
+    if (benchLen < (sizeof(benchLine) - 1u))
+        benchLine[benchLen++] = (char)b;
+    else
+        benchLen = 0u;
+}
+
+bool platform_dm32uv_takeCmd(char *out, size_t n)
+{
+    if (!benchReady || (out == NULL) || (n == 0u))
+        return false;
+    uint32_t psr = benchIrqOff();
+    strncpy(out, benchCmd, n - 1u);
+    out[n - 1u] = '\0';
+    benchReady = false;
+    benchIrqRestore(psr);
+    return true;
+}
+
 bool platform_getPttStatus()
 {
     if (state.devStatus != RUNNING)
@@ -95,14 +149,20 @@ bool platform_getPttStatus()
     long long now = getTick();
     bool sawSerial = false;
 
+    /* Varios hilos llaman a esta función: la lectura de la UART y el armado
+     * de la línea van sin interrupciones (32 bytes como máximo, microsegundos). */
+    uint32_t psr = benchIrqOff();
     for (unsigned n = 0; n < 32u; ++n) {
         uint32_t lsr = UART0->LSR;
         if ((lsr & UART_LSR_DR) == 0u)
             break;
         uint8_t b = (uint8_t)(UART0->RBR & 0xFFu);
-        if ((b != 0x00u) && ((lsr & 0x1Cu) == 0u))
+        if ((b != 0x00u) && ((lsr & 0x1Cu) == 0u)) {
             sawSerial = true;
+            benchByte(b);
+        }
     }
+    benchIrqRestore(psr);
     if (sawSerial)
         uartQuietUntil = now + 50;
 

@@ -9,6 +9,7 @@
 #include "interfaces/delays.h"
 #include "hwconfig.h"
 #include <string.h>
+#include <stdio.h>
 #include "rtx/rtx.h"
 #include "rtx/OpMode_FM.hpp"
 #include "rtx/OpMode_M17.hpp"
@@ -26,6 +27,8 @@ void radio_dm32uv_rxSleep(bool sleep);
 bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw, uint16_t carrierMs,
                              const uint8_t *nrziBits, size_t nbits);
 bool radio_dm32uv_isAmActive(void);
+bool platform_dm32uv_takeCmd(char *out, size_t n);
+void dm32_dbg_puts(const char *s);
 void dm32uv_playRogerBeep(void);
 void dm32uv_playAlertBeep(void);
 }
@@ -190,6 +193,144 @@ static void runAprsBeacon()
 #endif
 }
 
+#ifdef PLATFORM_DM32UV
+/* --- Banco APRS por cable ---------------------------------------------------
+ * Orden (una línea de texto por el cable de programación):
+ *   TX [n=<seq>] [f=<Hz>] [p=<mW>] [g1=<0-127>] [g2=<0-127>] [pre=<flags>]
+ *      [tail=<flags>] [car=<ms>] [len=<chars extra>]
+ *   PING
+ * Transmite UN paquete de estado APRS ">BANCO #<seq> ..." sin ruta de
+ * digipeater, y responde "BANCO ..." con las estadísticas del TX.
+ * Límites: solo 144-148 / 420-450 MHz (lo controla el driver), potencia <= 1 W,
+ * preámbulo <= 120 flags, cola <= 60 flags, portadora <= 500 ms. */
+typedef struct {
+    uint32_t bitsSent;
+    uint32_t maxLateUs;
+    uint32_t lateBits;
+    uint32_t durationMs;
+    bool aborted;
+} aprsTxStats_t;
+extern "C" bool radio_dm32uv_aprsTxBitsEx(uint32_t hz, uint32_t powerMw,
+                                          uint16_t carrierMs,
+                                          const uint8_t *nrziBits, size_t nbits,
+                                          uint8_t gain1200, uint8_t gain2200,
+                                          aprsTxStats_t *st);
+
+static uint32_t benchParam(const char *cmd, const char *key, uint32_t def)
+{
+    size_t kl = strlen(key);
+    const char *p = cmd;
+    while ((p = strstr(p, key)) != nullptr) {
+        bool startOk = (p == cmd) || (p[-1] == ' ');
+        if (startOk && (p[kl] == '=')) {
+            const char *v = p + kl + 1;
+            if ((*v < '0') || (*v > '9'))
+                return def;
+            uint32_t x = 0;
+            while ((*v >= '0') && (*v <= '9'))
+                x = x * 10u + static_cast<uint32_t>(*v++ - '0');
+            return x;
+        }
+        p += kl;
+    }
+    return def;
+}
+
+static uint32_t benchSeq = 0;
+
+static void runBench(const char *cmd)
+{
+    char reply[160];
+    if (strncmp(cmd, "PING", 4) == 0) {
+        dm32_dbg_puts("\nBANCO PONG\n");
+        return;
+    }
+    if (strncmp(cmd, "TX", 2) != 0) {
+        dm32_dbg_puts("\nBANCO ERR orden desconocida\n");
+        return;
+    }
+
+    char call[10];
+    uint8_t ssid;
+    pthread_mutex_lock(&state_mutex);
+    strncpy(call, state.settings.callsign, sizeof(call) - 1);
+    call[sizeof(call) - 1] = '\0';
+    ssid = state.settings.aprs_ssid;
+    pthread_mutex_unlock(&state_mutex);
+    if (call[0] == '\0') {
+        dm32_dbg_puts("\nBANCO ERR sin indicativo\n");
+        return;
+    }
+
+    uint32_t seq  = benchParam(cmd, "n", benchSeq + 1u);
+    uint32_t freq = benchParam(cmd, "f", 144390000u);
+    uint32_t pw   = benchParam(cmd, "p", 100u);
+    uint32_t g1   = benchParam(cmd, "g1", 66u);
+    uint32_t g2   = benchParam(cmd, "g2", 66u);
+    uint32_t pre  = benchParam(cmd, "pre", 30u);
+    uint32_t tail = benchParam(cmd, "tail", 6u);
+    uint32_t car  = benchParam(cmd, "car", 40u);
+    uint32_t extra = benchParam(cmd, "len", 0u);
+    benchSeq = seq;
+    if (pw > 1000u)  pw = 1000u;
+    if (g1 > 127u)   g1 = 127u;
+    if (g2 > 127u)   g2 = 127u;
+    if (pre < 1u)    pre = 1u;
+    if (pre > 120u)  pre = 120u;
+    if (tail < 1u)   tail = 1u;
+    if (tail > 60u)  tail = 60u;
+    if (car > 500u)  car = 500u;
+    if (extra > 60u) extra = 60u;
+
+    char info[120];
+    int il = snprintf(info, sizeof(info), ">BANCO #%03lu g%lu/%lu pre%lu t%lu ",
+                      (unsigned long)seq, (unsigned long)g1, (unsigned long)g2,
+                      (unsigned long)pre, (unsigned long)tail);
+    for (uint32_t i = 0; (i < extra) && (il < (int)sizeof(info) - 2); ++i)
+        info[il++] = static_cast<char>('A' + (i % 26u));
+    info[il++] = '!';
+    info[il] = '\0';
+
+    uint8_t frame[APRS_MAX_FRAME_LEN];
+    size_t flen = aprs_buildAx25Ui(frame, sizeof(frame), call, ssid,
+                                   "APORTX", 0u, "", 0u, info);
+    if (flen == 0u) {
+        dm32_dbg_puts("\nBANCO ERR trama\n");
+        return;
+    }
+    static uint8_t benchBits[640];
+    size_t nbits = aprs_encodeNrziBits(frame, flen, static_cast<uint16_t>(pre),
+                                       static_cast<uint16_t>(tail),
+                                       benchBits, sizeof(benchBits) * 8u);
+    if (nbits == 0u) {
+        dm32_dbg_puts("\nBANCO ERR bits\n");
+        return;
+    }
+
+    currMode->disable();
+    rtxStatus.opStatus = OFF;
+    platform_ledOff(GREEN);
+    platform_ledOn(RED);
+    aprsTxStats_t st;
+    bool ok = radio_dm32uv_aprsTxBitsEx(freq, pw, static_cast<uint16_t>(car),
+                                        benchBits, nbits,
+                                        static_cast<uint8_t>(g1),
+                                        static_cast<uint8_t>(g2), &st);
+    platform_ledOff(RED);
+    radio_setOpmode(static_cast<enum opmode>(rtxStatus.opMode));
+    currMode->enable();
+    radio_updateConfiguration();
+
+    snprintf(reply, sizeof(reply),
+             "\nBANCO TX n=%lu ok=%d bits=%lu/%lu ms=%lu atrasoMax=%luus bitsTarde=%lu corte=%d info=%s\n",
+             (unsigned long)seq, ok ? 1 : 0, (unsigned long)st.bitsSent,
+             (unsigned long)nbits, (unsigned long)st.durationMs,
+             (unsigned long)st.maxLateUs, (unsigned long)st.lateBits,
+             st.aborted ? 1 : 0, info);
+    dm32_dbg_puts(reply);
+}
+#endif
+
 void rtx_init(pthread_mutex_t *m)
 {
     cfgMutex = m;
@@ -300,6 +441,16 @@ rtxStatus_t rtx_getCurrentStatus()
 void rtx_task()
 {
     long long now = getTick();
+
+#ifdef PLATFORM_DM32UV
+    // Banco APRS: orden recibida por el cable
+    {
+        char benchCmd[64];
+        if ((rtxStatus.opStatus != TX)
+            && platform_dm32uv_takeCmd(benchCmd, sizeof(benchCmd)))
+            runBench(benchCmd);
+    }
+#endif
 
     // Handle one-shot APRS beacon transmission when idle
     if (aprsBeaconPending && (rtxStatus.opStatus != TX) && !platform_getPttStatus()) {
