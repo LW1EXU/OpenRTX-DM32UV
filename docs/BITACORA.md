@@ -75,3 +75,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** build_dm32uv/openrtx_dm32uv.bin, releases/registro-flasheos.txt
 - **Verificación:** 75/75 sectores escritos y comparados OK en 23 s (JEDEC c84014).
 - **Siguiente paso:** Pruebas en campo de v4 (APRS RX I/Q + TX 1000 ms, potencias 50 mW..10 W, TOT/BCL/Roger Beep, GPS Maidenhead, AM Banda Aerea) y consolidacion en repositorio unico GitHub.
+
+## PASO #009 | 2026-12-13 13:47:04 -0300 | v4 | CODE — Consolidacion en monorepo unico (sin submodulos) + release v0.3.0 commiteado
+
+- **Contexto:** `repo:main@308a1df (0 modificados)` | Binario: `305120 B (sha256:4b3f37cbed70)`
+- **Detalle:** firmware/ y miosix-kernel/ convertidos de submodulos a carpetas del repo LW1EXU/OpenRTX-DM32UV (firmware all-in-fm-m17-dstar@0bf9c17e + 53 cambios v3/v4; miosix main@593d4d4a). Commit 308a1df con release v0.3.0 (sha256 4b3f37cbed70, igual al binario flasheado), AGENTS.md, ESTADO_ACTUAL, BITACORA, PLAN_V4 y registrar-paso.sh. Push pendiente: el entorno no tiene credenciales de GitHub (HTTPS sin token, sin SSH ni gh).
+- **Archivos:** .gitmodules (borrado), firmware/, miosix-kernel/, .gitignore, README.md, CHANGELOG.md, docs/, tools/, tests/qemu/, releases/v0.3.0/
+- **Verificación:** sha256 release == build flasheado; git status limpio
+- **Siguiente paso:** git push origin main con credenciales del usuario; luego pruebas en campo de v4
