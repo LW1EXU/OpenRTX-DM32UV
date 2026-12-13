@@ -107,3 +107,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** OpMode_DSTAR.cpp, hrc7000_dm32.cpp/.h, ambe_wire.c/.h, platform.c, rtx.cpp
 - **Verificación:** Catch2 13/13, QEMU 4/4, campo con ID-51 (588e0949)
 - **Siguiente paso:** Probar TX D-Star con DTX (tono) hacia el ID-51; luego rescatar bt50.
+
+## PASO #013 | 2026-12-13 19:30:06 -0300 | v0.3.2-dev | prueba — D-Star TX bt50 + caza del congelamiento (EST)
+
+- **Contexto:** `repo:main@0651e47 (2 modificados)` | Binario: `310472 B (sha256:cb4e75b0cab5)`
+- **Detalle:** bt50 grabado: hotspot decodifica todo (voz+cabecera), DM-32UV/OpenDMR excelente; ID-51 oye tapado y sin indicativo (decodificador AMBE de hardware más estricto). Congelamiento reportado en D-Star tras varias pasadas: pantalla y apagado trabados, TX sigue. Estrés 20x10 s DTX: sin congelamiento, pero en la pasada 9 UI y main estuvieron ~1 s sin turno (no bloqueados): algo de prioridad alta acapara CPU. Sospecha: encoder AMBE en rtx (RT) cerca de 20 ms por trama.
+- **Archivos:** threads.c, rtx.cpp (EST), hrc7000_dm32.cpp (bt50)
+- **Verificación:** Catch2 13/13, QEMU 4/4, campo (cb4e75b0)
+- **Siguiente paso:** Medir tiempo de codificación AMBE por trama en TX; reproducir con voz real y EST.
