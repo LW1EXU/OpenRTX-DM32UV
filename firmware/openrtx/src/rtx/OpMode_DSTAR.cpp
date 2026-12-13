@@ -601,12 +601,21 @@ void OpMode_DSTAR::rxState(rtxStatus_t *const status)
         if (!hrc7000_dm32_afrx_running()) {
             sleepFor(0, 20);
         } else {
+            /* Vaciar todo lo acumulado en cada vuelta (hasta 8 x 32 ms): con
+             * una sola lectura por vuelta la entrada se atrasaba y perdía
+             * bloques, que cortaban la sincronía de la llamada. */
             int16_t buf[256];
-            size_t n = hrc7000_dm32_afrx_read(buf, 256u, 35u);
-            if (n > 0u) {
+            uint32_t tmo = 35u;
+            for (int pass = 0; pass < 8; ++pass) {
+                size_t n = hrc7000_dm32_afrx_read(buf, 256u, tmo);
+                if (n == 0u)
+                    break;
+                tmo = 0u;
                 air_softmodem_rx(&impl->softmodem, buf, static_cast<uint16_t>(n),
                                  impl->sampleTimeUs);
                 impl->sampleTimeUs += static_cast<uint32_t>(n) * 125u;
+                if (n < 256u)
+                    break;
             }
         }
     } else {
