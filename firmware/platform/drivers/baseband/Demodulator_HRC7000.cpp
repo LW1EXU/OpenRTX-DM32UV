@@ -12,6 +12,7 @@
 #include "protocols/M17/Demodulator.hpp"
 #include "protocols/M17/SoftDemod8k.hpp"
 #include "drivers/baseband/hrc7000_dm32.h"
+#include "drivers/baseband/afcap_diag.h"
 
 using namespace M17;
 
@@ -121,6 +122,15 @@ bool Demodulator::update(const bool invertPhase)
     }
 
     demod8k.feed(buf, n, invertPhase, pushDecodedFrame);
+    afcap_push(buf, n);
+    {
+        static bool wasLocked = false;
+        bool nowLocked = demod8k.isLocked();
+        if (nowLocked && !wasLocked)
+            afcap_arm('M', 1500u);
+        wasLocked = nowLocked;
+    }
+    afcap_service();
 
     if (qTail != qHead) {
         size_t idx = qTail & (FRAME_Q_CAP - 1u);

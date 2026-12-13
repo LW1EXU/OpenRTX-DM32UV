@@ -99,3 +99,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** docs/PLAN_V5.md, docs/ESTADO_ACTUAL.md, OpMode_FM.cpp (diag), tools/banco-aprs/{banco.c,demod2.c,demod2.h,compilar.sh,captura-af.py}
 - **Verificación:** Catch2 13/13, C-SKY OK, QEMU 4/4; campo 18 paquetes decodificados
 - **Siguiente paso:** Aprobacion de PLAN_V5.md por el usuario; luego A1 (build normal + contadores) A2 (tono 1 kHz) A3 (drops)
+
+## PASO #012 | 2026-12-13 15:24:25 -0300 | v5-diag3 | CODE+CAMPO — Banco digital M17/D-Star + fix TX D-Star RF-A + tasa real 8000 Hz + causa entrecortado RX D-Star
+
+- **Contexto:** `repo:main@bbf7b92 (15 modificados)` | Binario: `305240 B (sha256:88890c6c893e)`
+- **Detalle:** Banco firmware/tests/bench/banco_digital.cpp (tools/banco-digital/correr.sh): TX referencia vs TX handy, canal FM complejo 48 kHz (C/N, offset, reloj, FI), RX reales del firmware; vocoder AMBE y ojo TX. Hallazgos: (1) tabla gmsk_pulse_bt45 de RF-A con BT efectivo ~0.3, ojo 29% -> D-Star TX grave/robotico/entrecortado y ~4 dB menos: reemplazada por bt50 (ojo 83%); campo con diag v3: TX D-Star 'muy bien', 0 vaciados de cola. (2) Tasa de muestreo real medida por linea de simbolos M17/D-Star: 8000.0 Hz (-2..-10 ppm); el 8190 era artefacto. (3) Banco decodifica capturas reales: M17 36/36 (LU8DQ), D-Star 29/29, 74/74, 49/49 con mensaje. (4) RX D-Star perdia 1 media pagina (32 ms) cada ~2 s: AMBE+salida de audio bloquean el hilo; ring 1024->4096 y drenaje de hasta 8x256 por vuelta. (5) RX D-Star 'tapado': post-filtro [1,6,1]/8 era pasabajos -4.8 dB a 3 kHz; cambiado a [-1,10,-1]/8 (+3.1 dB a 3 kHz). (6) M17 RX: FI +/-6.25k ganaria 2-3 dB en banco (pendiente prueba campo).
+- **Archivos:** hrc7000_dm32.cpp/.h, afcap_diag.cpp/.h, Demodulator_HRC7000.cpp, OpMode_DSTAR.cpp, OpMode_FM.cpp, DM-32UV/CMakeLists.txt, meson.build, tests/bench/banco_digital.cpp, tools/banco-digital/correr.sh, tools/banco-aprs/captura-af.py
+- **Verificación:** Catch2 13/13, C-SKY OK (normal 305240 B, diag 306496 B), QEMU 4/4 ambas, heap 86968 B; campo diag v3
+- **Siguiente paso:** Flashear diag v4 (sha 45210203) y verificar descartes=0 en RX D-Star y sonido sin 'tupper'

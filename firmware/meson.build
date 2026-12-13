@@ -1233,6 +1233,16 @@ dm32uv_dsp_test = executable('dm32uv_dsp_test',
                               sources : unit_test_src + ['tests/unit/dm32uv_dsp_test.cpp'],
                               kwargs  : unit_test_opts)
 
+# Banco de pruebas M17/D-Star (no es un test: se corre a mano, ver tools/banco-digital)
+banco_digital = executable('banco_digital',
+                           sources : unit_test_src + ['tests/bench/banco_digital.cpp'],
+                           c_args : linux_c_args,
+                           cpp_args : linux_cpp_args,
+                           include_directories : linux_inc,
+                           dependencies : [sdl_dep, threads_dep, codec2_dep],
+                           link_args : linux_l_args,
+                           build_by_default : false)
+
 test('M17 Golay Unit Test',   m17_golay_test)
 test('M17 Viterbi Unit Test', m17_viterbi_test)
 test('M17 Demodulator Test',  m17_demodulator_test)
