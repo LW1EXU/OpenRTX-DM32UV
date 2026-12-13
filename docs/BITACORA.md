@@ -99,3 +99,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** build_dm32uv/openrtx_dm32uv.bin
 - **Verificación:** Campo: beacons reales decodificados por DM-32UV con OpenDMR
 - **Siguiente paso:** Elegir la próxima mejora a sumar de a una sobre esta base.
+
+## PASO #012 | 2026-12-13 18:43:20 -0300 | v0.3.2-dev | prueba — D-Star RX sin cortes: entrada vaciada por vuelta + ring 512 ms
+
+- **Contexto:** `repo:main@23da8f3 (2 modificados)` | Binario: `310072 B (sha256:588e09496a7a)`
+- **Detalle:** Banco D-Star por cable (DS/DTX) sobre v0.3.1. Con ID-51 en 146.510: antes 913 tramas, 6 bloques AF perdidos, 73 FEC fallidas, 3 cortes; después 1415 tramas, 0 perdidos, 0 FEC fallidas, 1 llamada. Usuario: 'perfectísimo'. Nota: con el cable enchufado no se oye el parlante; los contadores persisten al desenchufar.
+- **Archivos:** OpMode_DSTAR.cpp, hrc7000_dm32.cpp/.h, ambe_wire.c/.h, platform.c, rtx.cpp
+- **Verificación:** Catch2 13/13, QEMU 4/4, campo con ID-51 (588e0949)
+- **Siguiente paso:** Probar TX D-Star con DTX (tono) hacia el ID-51; luego rescatar bt50.
