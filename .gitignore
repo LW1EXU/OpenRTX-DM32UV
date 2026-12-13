@@ -1,6 +1,4 @@
-# Repositorios propios aparte (ver docs/flujo-de-trabajo.md)
-firmware/
-miosix-kernel/
+# Submódulos registrados en .gitmodules: firmware/ y miosix-kernel/
 
 # Referencias de otros proyectos: se bajan con su commit (referencias/ORIGEN.md)
 referencias/*/
