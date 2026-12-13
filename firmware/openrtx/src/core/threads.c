@@ -35,6 +35,14 @@ static volatile bool rtxThreadExited = false;
 /**
  * \internal Thread managing user input and UI
  */
+/* Banco: dónde está cada hilo (orden EST por cable, la atiende el hilo rtx) */
+volatile uint8_t   dbg_uiStage   = 0;
+volatile long long dbg_uiTick    = 0;
+volatile uint8_t   dbg_mainStage = 0;
+volatile long long dbg_mainTick  = 0;
+#define UI_AT(n)   do { dbg_uiStage = (n); dbg_uiTick = getTick(); } while(0)
+#define MAIN_AT(n) do { dbg_mainStage = (n); dbg_mainTick = getTick(); } while(0)
+
 void *ui_threadFunc(void *arg)
 {
     (void) arg;
@@ -60,13 +68,17 @@ void *ui_threadFunc(void *arg)
     {
         time = getTick();
 
+        UI_AT(1);
         if(input_scanKeyboard(&kbd_msg))
         {
             ui_pushEvent(EVENT_KBD, kbd_msg.value);
         }
 
+        UI_AT(2);
         pthread_mutex_lock(&state_mutex);   // Lock r/w access to radio state
+        UI_AT(3);
         ui_updateFSM(&sync_rtx);            // Update UI FSM
+        UI_AT(4);
 
         // Auto-restore reflector URCALL / M17 DST after control PTT release
         if (refl_onPttTick(platform_getPttStatus(),
@@ -140,14 +152,18 @@ void *ui_threadFunc(void *arg)
             haveSmartHeading = false;
         }
 
+        UI_AT(5);
         ui_saveState();                     // Save local state copy
         pthread_mutex_unlock(&state_mutex); // Unlock r/w access to radio state
 
+        UI_AT(6);
         vp_tick();                           // continue playing voice prompts in progress if any.
+        UI_AT(7);
 
         // If synchronization needed take mutex and update RTX configuration
         if(sync_rtx)
         {
+            UI_AT(8);
             pthread_mutex_lock(&rtx_mutex);
             rtx_cfg.opMode      = state.channel.mode;
             rtx_cfg.bandwidth   = state.channel.bandwidth;
@@ -192,15 +208,19 @@ void *ui_threadFunc(void *arg)
             const channel_t *vfoB = (state.active_vfo == 0u) ? &state.vfo_b   : &state.channel;
             rtx_configureDualWatch(state.settings.dual_watch != 0u,
                                    vfoA, vfoB, state.active_vfo);
+            UI_AT(9);
             rtx_configure(&rtx_cfg);
             sync_rtx = false;
         }
 
         // Update UI and render on screen, if necessary
+        UI_AT(10);
         if(ui_updateGUI() == true)
         {
+            UI_AT(11);
             gfx_render();
         }
+        UI_AT(12);
 
         // 40Hz update rate for keyboard and UI
         time += 25;
@@ -237,6 +257,7 @@ void *main_thread(void *arg)
         pmu_handleIRQ();
         #endif
 
+        MAIN_AT(1);
         // Check power switch lock-free FIRST so power-off never blocks on UI mutex
         if(platform_pwrButtonStatus() == false)
         {
@@ -250,7 +271,9 @@ void *main_thread(void *arg)
         #endif
 
         // Run state update task
+        MAIN_AT(2);
         state_task();
+        MAIN_AT(3);
 
         // Run this loop once every 5ms
         time += 5;
