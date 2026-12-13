@@ -8,6 +8,14 @@
 
 ---
 
+## 0. Plan v6 (estabilidad) — en curso
+
+Fase 0A (revisión completa del código): hallazgos en `docs/REVISION_V6.md`. Ya
+aplicados en el código (sin flashear): RX D-Star/M17 "pegado" al cambiar de modo
+o con dual watch (R3); cola de eventos de UI con carrera y una tecla por vuelta
+(U3, U4); el volcado diag congelaba UI y radio (D1). El equipo todavía tiene la
+diag v5 (SHA `97843261…`).
+
 ## 1. Presupuesto de recursos (medido en v4)
 
 | Recurso | Valor actual | Límite | Margen |
