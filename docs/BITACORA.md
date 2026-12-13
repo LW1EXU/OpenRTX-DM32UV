@@ -123,3 +123,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** docs/PLAN_V6.md
 - **Verificación:** aprobado por usuario
 - **Siguiente paso:** Fase 0A: revision completa del codigo compilado para DM-32UV -> docs/REVISION_V6.md
+
+## PASO #015 | 2026-12-13 17:12:46 -0300 | v6-dev | arreglo — Fase 0A: primeros arreglos de estabilidad (UI y RX pegado)
+
+- **Contexto:** `repo:main@790016c (0 modificados)` | Binario: `311600 B (sha256:b21cbac045fa)`
+- **Detalle:** Diag: la UART ahora la maneja un hilo de prioridad 0 (el volcado congelaba UI y radio ~2,8 s) y se agrega el monitor SYS. rtx: dstarOk/lsfOk se limpian al cambiar de modo (quedaban pegados: dual watch retenido, BCL, indicador de RX). UI: cola de eventos con mutex, hasta 8 eventos por vuelta y eventos de estado fusionados.
+- **Archivos:** afcap_diag.cpp, core/sysdiag.h, threads.c, rtx.cpp, ui.c, captura-af.py, docs/REVISION_V6.md
+- **Verificación:** Catch2 13/13; build normal, diag y Linux OK; QEMU 4/4 en normal y diag. Sin flashear.
+- **Siguiente paso:** Seguir con la revisión (NVM, Miosix de la placa, M17, APRS); medir en el equipo con SYS cuando el usuario lo autorice.
