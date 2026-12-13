@@ -1,0 +1,1 @@
+87d7a8cf0d3f90c26e49b9e845e31557fabb23bcf22f06d11ad36fa574736e80  openrtx-dm32uv-v0.3.1.bin
