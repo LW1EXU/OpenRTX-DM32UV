@@ -7,3 +7,4 @@
 2026-12-13 12:45  OK     /dev/ttyUSB0  7940e523b5063def  build_dm32uv/openrtx_dm32uv.bin
 2026-12-13 13:32  OK     /dev/ttyUSB0  4b3f37cbed70aa10  build_dm32uv/openrtx_dm32uv.bin
 2026-12-13 17:42  OK     /dev/ttyUSB0  f91c40f43f689d2f  build_dm32uv/openrtx_dm32uv.bin
+2026-12-13 18:14  OK     /dev/ttyUSB0  87d7a8cf0d3f90c2  build_dm32uv/openrtx_dm32uv.bin

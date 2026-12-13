@@ -91,3 +91,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** radio_DM32UV.cpp, rtx.cpp, platform.c, fd6818.c/.h
 - **Verificación:** Banco en campo 47 paquetes; Catch2 13/13; QEMU 4/4
 - **Siguiente paso:** Grabar v0.3.0+APRS 32 y probar beacon real desde el menú.
+
+## PASO #011 | 2026-12-13 18:20:29 -0300 | v0.3.1-dev | prueba — APRS TX nivel 32 confirmado en campo
+
+- **Contexto:** `-` | Binario: `308664 B (sha256:87d7a8cf0d3f)`
+- **Detalle:** v0.3.0 + APRS DDS nivel 32 (87d7a8cf, 76/76 verificados). Beacons desde el menú, sin cable: OpenDMR los decodifica todos. El usuario: 'anda fenómeno, perfecto'.
+- **Archivos:** build_dm32uv/openrtx_dm32uv.bin
+- **Verificación:** Campo: beacons reales decodificados por DM-32UV con OpenDMR
+- **Siguiente paso:** Elegir la próxima mejora a sumar de a una sobre esta base.
