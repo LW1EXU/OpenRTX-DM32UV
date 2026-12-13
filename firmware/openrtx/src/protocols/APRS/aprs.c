@@ -210,6 +210,7 @@ typedef struct {
     uint32_t bitAccum;
     uint8_t toneState; /* 0 = 1200 Hz, 1 = 2200 Hz */
     uint8_t onesRun;
+    int32_t ampQ14[2]; /* per-tone amplitude, Q14 of the +/-16000 LUT */
     int16_t chunk[128];
     size_t chunkIdx;
     size_t totalSamples;
@@ -241,7 +242,13 @@ static void modEmitBit(modState_t *m, uint8_t bit, bool stuff)
     m->bitAccum += 65536u;
     while (m->bitAccum >= BIT_PHASE_STEP_Q16) {
         m->bitAccum -= BIT_PHASE_STEP_Q16;
-        m->chunk[m->chunkIdx++] = sinLut64[m->oscPhase >> 26];
+        /* 64-entry LUT with linear interpolation (spurs < -70 dBc) */
+        uint32_t idx = m->oscPhase >> 26;
+        int32_t frac = (int32_t)((m->oscPhase >> 10) & 0xFFFFu);
+        int32_t a = sinLut64[idx];
+        int32_t b = sinLut64[(idx + 1u) & 63u];
+        int32_t v = a + (((b - a) * frac) >> 16);
+        m->chunk[m->chunkIdx++] = (int16_t)((v * m->ampQ14[m->toneState]) >> 14);
         m->oscPhase += step;
         m->totalSamples++;
         if (m->chunkIdx >= (sizeof(m->chunk) / sizeof(m->chunk[0])))
@@ -324,6 +331,15 @@ size_t aprs_modulateBell202(const uint8_t *ax25Frame, size_t frameLen,
                             uint16_t preambleFlags, uint16_t tailFlags,
                             aprsPcmSink_t sink, void *ctx)
 {
+    return aprs_modulateBell202Ex(ax25Frame, frameLen, preambleFlags, tailFlags,
+                                  16000, 16000, sink, ctx);
+}
+
+size_t aprs_modulateBell202Ex(const uint8_t *ax25Frame, size_t frameLen,
+                              uint16_t preambleFlags, uint16_t tailFlags,
+                              int16_t markPeak, int16_t spacePeak,
+                              aprsPcmSink_t sink, void *ctx)
+{
     if (ax25Frame == NULL || frameLen == 0u || sink == NULL)
         return 0;
 
@@ -331,6 +347,8 @@ size_t aprs_modulateBell202(const uint8_t *ax25Frame, size_t frameLen,
     memset(&m, 0, sizeof(m));
     m.sink = sink;
     m.ctx = ctx;
+    m.ampQ14[0] = (int32_t)(((int32_t)markPeak * 16384 + 8000) / 16000);
+    m.ampQ14[1] = (int32_t)(((int32_t)spacePeak * 16384 + 8000) / 16000);
 
     for (uint16_t i = 0; i < preambleFlags; ++i)
         modEmitByte(&m, 0x7Eu, false);

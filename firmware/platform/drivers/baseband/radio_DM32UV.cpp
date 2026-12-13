@@ -20,6 +20,7 @@ extern "C" {
 #include "drivers/baseband/fsk4Hrc7000.h"
 #include "drivers/NVM/baofeng_cal.h"
 #include "drivers/NVM/hal_flash.h"
+#include "protocols/APRS/aprs.h"
 }
 #include "hwconfig.h"
 #include "pinmap.h"
@@ -431,6 +432,77 @@ extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
         fd6818_set_mode(&fd, FD6818_MODE_DMR);
     radioStatus = OFF;
     return true;
+}
+
+/* APRS Bell 202 TX through the HR_C7000 FM sample RAM (direct FM, the same
+ * path M17 and D-Star use): phase-continuous AFSK generated in software at
+ * 8 kHz, both tones at +/-3.0 kHz peak deviation (16384 = 2.4 kHz at the
+ * factory DMR modcal reference). The FD6818 must be in DMR (I/Q) mode: in FM
+ * mode it modulates its analog mic input and the FM-RAM samples are lost
+ * (the v2 "zumbido"). Bench (tools/banco-aprs/banco_tx.c): +/-3 kHz flat beats
+ * pre-emphasized or lower-deviation variants with flat and de-emphasized
+ * receivers alike; each dB of deviation is a dB of range. */
+#define APRS_FMRAM_PEAK 20480 /* 3.0 kHz */
+
+static void aprsPcmSink(const int16_t *samples, size_t n, void *ctx)
+{
+    bool *abort = static_cast<bool *>(ctx);
+    if (*abort)
+        return;
+    if (!platform_pwrButtonStatus()) {
+        *abort = true;
+        return;
+    }
+    hrc7000_dm32_afsk_push_pcm(samples, n);
+}
+
+extern "C" bool radio_dm32uv_aprsTxFmRam(uint32_t hz, uint32_t powerMw,
+                                         uint16_t carrierMs,
+                                         const uint8_t *frame, size_t flen,
+                                         uint16_t preambleFlags,
+                                         uint16_t tailFlags)
+{
+    if (rfUnlocked || !txFreqAllowed(hz) || frame == NULL || flen == 0u)
+        return false;
+    if (carrierMs > 1000u)
+        carrierMs = 1000u;
+
+    rxSleeping = false;
+    fmAprsIqActive = false;
+    amActive = false;
+    setLna(hz, false);
+    hrc7000_dm32_afrx_stop();
+    hrc7000_dm32_fm_idle();
+    gpio_clearPin(MIC_PATH);
+    gpio_clearPin(SPK_SOURCE);
+    gpio_clearPin(AMP_EN);
+
+    fd6818_set_mode(&fd, FD6818_MODE_DMR);
+    fd6818_set_freq(&fd, hz);
+    prepareFmRamTx(hz, true);
+    hrc7000_dm32_afsk_start(radio_dm32uv_dmrModBias(hz), 1944u);
+    paKey(hz, powerMw);
+    radioStatus = TX;
+
+    bool abort = false;
+    static const int16_t zeros[64] = { 0 };
+    for (uint32_t left = (uint32_t)carrierMs * 8u; left > 0u && !abort;) {
+        uint32_t n = left > 64u ? 64u : left;
+        aprsPcmSink(zeros, n, &abort);
+        left -= n;
+    }
+    if (!abort)
+        aprs_modulateBell202Ex(frame, flen, preambleFlags, tailFlags,
+                               APRS_FMRAM_PEAK, APRS_FMRAM_PEAK,
+                               aprsPcmSink, &abort);
+
+    hrc7000_dm32_afsk_stop();
+    paOff();
+    fd6818_set_state(&fd, FD6818_STATE_IDLE);
+    fd6818_set_mode(&fd, (currentMode == OPMODE_FM) ? FD6818_MODE_FM
+                                                    : FD6818_MODE_DMR);
+    radioStatus = OFF;
+    return !abort;
 }
 
 /* --- OpenRTX radio.h API --- */
