@@ -59,7 +59,10 @@ using namespace miosix;
 #define FM_TONE4_DEFAULT 0x0BD10D10u
 
 #define AFRX_HALF 256u
-#define AFRX_RING 1024u /* 4 halves = 128 ms */
+#define AFRX_RING 4096u /* 16 halves = 512 ms. Con 128 ms, D-Star perdía bloques en
+                        * llamadas largas: la voz se decodifica y espera al
+                        * parlante en el mismo hilo (banco 2026-12-13: 6 bloques
+                        * perdidos en 18 s, 3 cortes). */
 
 #define FMTX_HALF 256u
 #define FMTX_SYM_Q_SIZE 1024u /* power of two, ~213 ms of symbols */
