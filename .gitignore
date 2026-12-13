@@ -22,3 +22,6 @@ __pycache__/
 *.swp
 Thumbs.db
 desktop.ini
+tools/banco-aprs/capturas/
+tools/banco-aprs/__pycache__/
+tools/banco-aprs/banco
