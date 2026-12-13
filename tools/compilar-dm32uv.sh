@@ -32,10 +32,25 @@ else
     exit 1
 fi
 cd "$PROYECTO"
+# DIAG_AFCAP=1 compila la build de diagnóstico (volcado AF de APRS por UART0)
+# en build_dm32uv_diag/, separada de la build normal.
+BUILD=build_dm32uv
+EXTRA=()
+if [ "${DIAG_AFCAP:-0}" = "1" ]; then
+    BUILD=build_dm32uv_diag
+    EXTRA=(-DDIAG_AFCAP=ON)
+fi
 VERSION="$(git -C "$FIRMWARE" describe --always --dirty 2>/dev/null || echo dev)"
-cmake -S "$FIRMWARE/platform/targets/DM-32UV" -B build_dm32uv -G Ninja \
+# Si la caché de CMake se generó desde otro árbol (p. ej. el repo viejo de
+# submódulos), se borra solo la caché para reconfigurar desde el actual.
+if [ -f "$BUILD/CMakeCache.txt" ] && \
+   ! grep -q "^CMAKE_HOME_DIRECTORY:INTERNAL=$FIRMWARE/platform/targets/DM-32UV\$" "$BUILD/CMakeCache.txt"; then
+    echo "Caché de CMake de otro árbol: se reconfigura $BUILD" >&2
+    rm -rf "$BUILD/CMakeCache.txt" "$BUILD/CMakeFiles"
+fi
+cmake -S "$FIRMWARE/platform/targets/DM-32UV" -B "$BUILD" -G Ninja \
     -DMIOSIX_KPATH="$MIOSIX" \
-    -DGIT_VERSION="$VERSION" >/dev/null
-ninja -C build_dm32uv
-csky-miosix-elf-size build_dm32uv/openrtx_dm32uv.elf
-ls -l build_dm32uv/openrtx_dm32uv.bin
+    -DGIT_VERSION="$VERSION" "${EXTRA[@]}" >/dev/null
+ninja -C "$BUILD"
+csky-miosix-elf-size "$BUILD"/openrtx_dm32uv.elf
+ls -l "$BUILD"/openrtx_dm32uv.bin

@@ -155,4 +155,11 @@ target_compile_definitions(openrtx_dm32uv PRIVATE
     PWM_TIMER_HZ=84000000u I2C_SCL_HCNT=0x61u I2C_SCL_LCNT=0x68u
     "GIT_VERSION=\"${GIT_VERSION}\"")
 
+# Build de diagnóstico: vuelca el audio crudo del discriminador APRS por UART0
+# (cmake -DDIAG_AFCAP=ON). Nunca usar en releases.
+option(DIAG_AFCAP "Volcar captura AF de APRS RX por UART0" OFF)
+if(DIAG_AFCAP)
+    target_compile_definitions(openrtx_dm32uv PRIVATE DM32UV_DIAG_AFCAP=1)
+endif()
+
 miosix_link_target(openrtx_dm32uv)

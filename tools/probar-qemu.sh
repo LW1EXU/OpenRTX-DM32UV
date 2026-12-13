@@ -16,7 +16,7 @@ fi
 if [ -d "$HERRAMIENTAS/lib/x86_64-linux-gnu" ]; then
     export LD_LIBRARY_PATH="$HERRAMIENTAS/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
 fi
-APP="$PROYECTO/build_dm32uv/openrtx_dm32uv.bin"
+APP="${APP_BIN:-$PROYECTO/build_dm32uv/openrtx_dm32uv.bin}"
 
 mkdir -p "$SAL"
 rm -f "$SAL"/pantalla*.raw "$SAL"/pantalla*.raw.* "$SAL"/pantalla*.png

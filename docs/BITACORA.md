@@ -83,3 +83,19 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** .gitmodules (borrado), firmware/, miosix-kernel/, .gitignore, README.md, CHANGELOG.md, docs/, tools/, tests/qemu/, releases/v0.3.0/
 - **Verificación:** sha256 release == build flasheado; git status limpio
 - **Siguiente paso:** git push origin main con credenciales del usuario; luego pruebas en campo de v4
+
+## PASO #010 | 2026-12-13 14:32:27 -0300 | v5-diag | FLASH — Build de diagnostico APRS RX (DIAG_AFCAP) flasheada
+
+- **Contexto:** `repo:main@ab66472 (7 modificados)` | Binario: `305112 B (sha256:dfc641c0e883)`
+- **Detalle:** Banco host tools/banco-aprs: el demod APRS del firmware decodifica 100/100 en canal simulado (ruido FM, pre/de-enfasis, +-2% reloj, DC, nivel bajo) => falla en campo no es del algoritmo sino de la ruta HW. Build diag guarda 2 s de AF 8 kHz y la vuelca por UART0 al cerrar squelch; captura-af.py la recibe y analiza. Fix compilar-dm32uv.sh (cache CMake del repo viejo) + variante DIAG_AFCAP=1 + APP_BIN en probar-qemu.sh.
+- **Archivos:** OpMode_FM.cpp, DM-32UV/CMakeLists.txt, tools/compilar-dm32uv.sh, tools/probar-qemu.sh, tools/banco-aprs/*
+- **Verificación:** Catch2 13/13, C-SKY OK, QEMU 4/4 (normal y diag); flasheo 75/75 sha 8e94696a
+- **Siguiente paso:** Capturar 2-3 paquetes APRS reales con captura-af.py y analizar
+
+## PASO #011 | 2026-12-13 14:51:52 -0300 | v5-diag | TEST — APRS RX medido en campo con captura real + Plan v5 propuesto
+
+- **Contexto:** `repo:main@ab66472 (10 modificados)` | Binario: `305112 B (sha256:dfc641c0e883)`
+- **Detalle:** Diag v2 (disparo por flags HDLC) flasheada 75/75. Prueba controlada 10 balizas LU8DQ-7: firmware decodifico 18 paquetes en 3 min (balizas + digis), Last Heard OK => APRS RX funciona con senal fuerte. Banco: umbral ~6 dB SNR twist 0, ~8 dB con twist +7.5 dB real; BPF/AGC por tono/PLL2/fix 1 bit/8 slicers no mejoran. Hallazgos: perdida de ~13% de muestras en 3/30 capturas; tasa de muestreo medida no concluyente (sesgo del volcado). Plan v5 en docs/PLAN_V5.md.
+- **Archivos:** docs/PLAN_V5.md, docs/ESTADO_ACTUAL.md, OpMode_FM.cpp (diag), tools/banco-aprs/{banco.c,demod2.c,demod2.h,compilar.sh,captura-af.py}
+- **Verificación:** Catch2 13/13, C-SKY OK, QEMU 4/4; campo 18 paquetes decodificados
+- **Siguiente paso:** Aprobacion de PLAN_V5.md por el usuario; luego A1 (build normal + contadores) A2 (tono 1 kHz) A3 (drops)

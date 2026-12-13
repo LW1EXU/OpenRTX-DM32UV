@@ -28,6 +28,66 @@ static void onFmAprsPacket(const aprsPacket_t *pkt, void *ctx)
     (void)ctx;
     aprs_rxLogPush(pkt, getTick());
 }
+
+#if defined(DM32UV_DIAG_AFCAP)
+/*
+ * Diagnóstico: guarda las últimas AFCAP_N muestras de 8 kHz del discriminador
+ * y, 1.5 s después de detectar flags HDLC (preámbulo de un paquete), las vuelca por la consola UART0 (115200) como:
+ *   "\nAFCAP1" u32 n, u32 msMedidos, u32 muestrasMedidas, u32 flags,
+ *   u32 crcErr, u32 decod, int16 LE x n, "FIN\n"
+ * La radio queda sorda ~3 s durante el volcado (solo build de diagnóstico).
+ */
+extern "C" void dm32_dbg_putc(char c);  /* UART0 polled, bytes crudos */
+#define AFCAP_N 16000u
+static int16_t afcapBuf[AFCAP_N];
+static uint32_t afcapPos = 0u;
+static uint32_t afcapFill = 0u;
+static long long afcapOpenMs = -1;
+static long long afcapRateT0 = -1;
+static uint32_t afcapRateN = 0u;
+
+static void afcapWriteU32(uint32_t v)
+{
+    for (int i = 0; i < 4; ++i)
+        dm32_dbg_putc((char)(uint8_t)(v >> (8 * i)));
+}
+
+static void afcapDump(const aprsDemod_t *d)
+{
+    long long dt = getTick() - afcapRateT0;
+    for (const char *m = "\nAFCAP1"; *m; ++m)
+        dm32_dbg_putc(*m);
+    afcapWriteU32(afcapFill);
+    afcapWriteU32((uint32_t)dt);
+    afcapWriteU32(afcapRateN);
+    afcapWriteU32(d->flagCount);
+    afcapWriteU32(d->crcErrors);
+    afcapWriteU32(d->decodedCount);
+    uint32_t start = (afcapPos + AFCAP_N - afcapFill) % AFCAP_N;
+    for (uint32_t i = 0; i < afcapFill; ++i) {
+        uint16_t v = (uint16_t)afcapBuf[(start + i) % AFCAP_N];
+        dm32_dbg_putc((char)(uint8_t)v);
+        dm32_dbg_putc((char)(uint8_t)(v >> 8));
+    }
+    for (const char *m = "FIN\n"; *m; ++m)
+        dm32_dbg_putc(*m);
+    afcapFill = 0u;
+    afcapRateT0 = -1;
+    afcapRateN = 0u;
+}
+
+static void afcapPush(const int16_t *pcm, size_t n)
+{
+    if (afcapRateT0 < 0)
+        afcapRateT0 = getTick();
+    afcapRateN += (uint32_t)n;
+    for (size_t i = 0; i < n; ++i) {
+        afcapBuf[afcapPos] = pcm[i];
+        afcapPos = (afcapPos + 1u) % AFCAP_N;
+    }
+    afcapFill = (afcapFill + n > AFCAP_N) ? AFCAP_N : (afcapFill + (uint32_t)n);
+}
+#endif
 #endif
 
 /**
@@ -228,7 +288,30 @@ void OpMode_FM::update(rtxStatus_t *const status, const bool newCfg)
             lastLvl = static_cast<uint16_t>(acc / static_cast<uint32_t>(n));
             fmAprsHalves++;
             aprs_demodFeed(&fmAprsDemod, pcm, n);
+#if defined(DM32UV_DIAG_AFCAP)
+            afcapPush(pcm, n);
+#endif
         }
+#if defined(DM32UV_DIAG_AFCAP)
+        /* Disparo por flags HDLC detectados (preámbulo): vuelca 1.5 s después
+         * del primer flag de la ráfaga, con ~0.5 s previos en el buffer. El
+         * squelch no sirve de disparo: en modo I/Q el registro de ruido del
+         * FD6818 no refleja la portadora. Rearme tras 3 s. */
+        static uint32_t lastFlags = 0u;
+        static long long lastDumpMs = -100000;
+        long long nowMs = getTick();
+        if (fmAprsDemod.flagCount != lastFlags) {
+            lastFlags = fmAprsDemod.flagCount;
+            if ((afcapOpenMs < 0) && ((nowMs - lastDumpMs) > 3000))
+                afcapOpenMs = nowMs;
+        }
+        if ((afcapOpenMs >= 0) && ((nowMs - afcapOpenMs) >= 1500)) {
+            afcapOpenMs = -1;
+            afcapDump(&fmAprsDemod);
+            lastDumpMs = getTick();
+            lastFlags = fmAprsDemod.flagCount;
+        }
+#endif
         aprs_rxStatsUpdate(fmAprsHalves, fmAprsDemod.flagCount,
                            fmAprsDemod.crcErrors, lastLvl);
         sleepFor(0u, 15u);
