@@ -28,6 +28,9 @@ bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw, uint16_t carrierMs,
                              const uint8_t *nrziBits, size_t nbits);
 bool radio_dm32uv_isAmActive(void);
 bool platform_dm32uv_takeCmd(char *out, size_t n);
+void platform_dm32uv_benchPtt(uint32_t ms);
+void dstar_bench_setTone(uint16_t hz);
+int dstar_bench_report(char *out, size_t n);
 void dm32_dbg_puts(const char *s);
 void dm32uv_playRogerBeep(void);
 void dm32uv_playAlertBeep(void);
@@ -240,9 +243,36 @@ static uint32_t benchSeq = 0;
 
 static void runBench(const char *cmd)
 {
-    char reply[160];
+    char reply[320];
     if (strncmp(cmd, "PING", 4) == 0) {
         dm32_dbg_puts("\nBANCO PONG\n");
+        return;
+    }
+    if (strncmp(cmd, "DS", 2) == 0 && (cmd[2] == '\0' || cmd[2] == ' ')) {
+        /* Estadísticas D-Star RX desde el último pedido (y se reinician) */
+        int l = snprintf(reply, sizeof(reply), "\nBANCO DS ");
+        dstar_bench_report(reply + l, sizeof(reply) - (size_t)l - 2u);
+        strcat(reply, "\n");
+        dm32_dbg_puts(reply);
+        return;
+    }
+    if (strncmp(cmd, "DTX", 3) == 0) {
+        /* TX D-Star por el canal actual con tono de prueba: PTT virtual */
+        if (rtxStatus.opMode != OPMODE_DSTAR) {
+            dm32_dbg_puts("\nBANCO ERR el canal no es D-Star\n");
+            return;
+        }
+        uint32_t secs = benchParam(cmd, "s", 5u);
+        uint32_t tone = benchParam(cmd, "tone", 1000u);
+        if (secs < 1u)  secs = 1u;
+        if (secs > 15u) secs = 15u;
+        if (tone > 3500u) tone = 3500u;
+        dstar_bench_setTone(static_cast<uint16_t>(tone));
+        platform_dm32uv_benchPtt(secs * 1000u);
+        snprintf(reply, sizeof(reply), "\nBANCO DTX s=%lu tone=%lu f=%lu\n",
+                 (unsigned long)secs, (unsigned long)tone,
+                 (unsigned long)rtxStatus.txFrequency);
+        dm32_dbg_puts(reply);
         return;
     }
     if (strncmp(cmd, "TX", 2) != 0) {

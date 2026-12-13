@@ -22,6 +22,7 @@
 #include "core/state.h"
 #include <cstdlib>
 #include <cstring>
+#include <cstdio>
 
 #ifdef PLATFORM_DM32UV
 #include "drivers/baseband/hrc7000_dm32.h"
@@ -33,6 +34,73 @@ extern "C" {
 #include "dstar/ambe_wire.h"
 #include "dstar/dv_frame.h"
 #include "dstar/dv_stream.h"
+}
+
+/* --- Banco D-Star (órdenes por cable, ver rtx.cpp) -------------------------
+ * Estadísticas de recepción acumuladas desde el último pedido "DS", y tono de
+ * prueba que reemplaza al micrófono en TX. Solo contadores: nada de E/S aquí. */
+struct DstarBench {
+    uint32_t calls;        /* llamadas con cabecera decodificada */
+    uint32_t lateEntry;    /* llamadas enganchadas sin cabecera */
+    uint32_t lateHdr;      /* cabeceras recuperadas por slow data */
+    uint32_t frames;       /* tramas de voz */
+    uint32_t fecFail;      /* tramas con FEC irrecuperable */
+    uint32_t errBits;      /* bits corregidos por Golay (suma) */
+    uint32_t errMax;       /* peor trama */
+    uint32_t gaps;         /* huecos de muestras durante llamada (cortan la sync) */
+    uint32_t ends;         /* finales de llamada (patrón de fin, sync perdida o gap) */
+    uint32_t voiceGapMax;  /* mayor separación entre tramas de voz, ms */
+    uint32_t syncMaxMs;    /* mayor espera en la salida de audio, ms */
+    uint32_t audioFail;    /* tramas sin salida de audio disponible */
+    uint32_t afDrops0;     /* contador de bloques AF perdidos al último reset */
+    long long lastVoice;
+};
+static DstarBench dsb;
+static volatile uint16_t dstarBenchToneHz = 0;   /* != 0: TX con tono, sin micrófono */
+static uint32_t dstarBenchPhase = 0;
+
+extern "C" void dstar_bench_setTone(uint16_t hz)
+{
+    dstarBenchToneHz = hz;
+    dstarBenchPhase = 0;
+}
+
+extern "C" int dstar_bench_report(char *out, size_t n)
+{
+    uint32_t drops = 0;
+#ifdef PLATFORM_DM32UV
+    drops = hrc7000_dm32_afrx_drops();
+#endif
+    uint32_t avgX100 = dsb.frames ? (dsb.errBits * 100u) / dsb.frames : 0u;
+    int len = snprintf(out, n,
+        "llamadas=%lu sinCab=%lu cabTarde=%lu tramas=%lu fecMal=%lu errProm=%lu.%02lu errMax=%lu "
+        "huecos=%lu finales=%lu vozHuecoMax=%lums audioEsperaMax=%lums audioFalla=%lu afPerdidos=%lu",
+        (unsigned long)dsb.calls, (unsigned long)dsb.lateEntry, (unsigned long)dsb.lateHdr,
+        (unsigned long)dsb.frames, (unsigned long)dsb.fecFail,
+        (unsigned long)(avgX100 / 100u), (unsigned long)(avgX100 % 100u),
+        (unsigned long)dsb.errMax, (unsigned long)dsb.gaps, (unsigned long)dsb.ends,
+        (unsigned long)dsb.voiceGapMax, (unsigned long)dsb.syncMaxMs,
+        (unsigned long)dsb.audioFail, (unsigned long)(drops - dsb.afDrops0));
+    memset(&dsb, 0, sizeof(dsb));
+    dsb.afDrops0 = drops;
+    return len;
+}
+
+/* Seno de 64 puntos (Q15, amplitud 9000) para el tono de prueba */
+static int16_t benchSine(uint32_t phase)
+{
+    static const int16_t q[17] = { 0, 882, 1756, 2610, 3444, 4248, 5000, 5704,
+        6364, 6960, 7500, 7962, 8352, 8650, 8862, 8964, 9000 };
+    uint32_t i = (phase >> 26) & 63u;          /* 64 pasos por ciclo */
+    uint32_t k = i & 15u;
+    int16_t v;
+    switch (i >> 4) {
+        case 0:  v = q[k];        break;
+        case 1:  v = q[16u - k];  break;
+        case 2:  v = (int16_t)-q[k];       break;
+        default: v = (int16_t)-q[16u - k]; break;
+    }
+    return v;
 }
 
 namespace
@@ -232,6 +300,8 @@ struct OpMode_DSTAR::Impl {
         im->rxPrevSample = 0;
         im->lastVoiceMs = getTick();
         im->owner->callActive = true;
+        if (hdr != nullptr) dsb.calls++; else dsb.lateEntry++;
+        dsb.lastVoice = 0;
         if (im->curStatus != nullptr) {
             im->curStatus->DSTAR_msg[0] = '\0';
             if (hdr != nullptr) {
@@ -246,6 +316,7 @@ struct OpMode_DSTAR::Impl {
     {
         auto *im = static_cast<Impl *>(ctx);
         applyHeader(im, hdr);
+        dsb.lateHdr++;
     }
 
     static void onMessage(const char text[DSTAR_MESSAGE_CHARS + 1], void *ctx)
@@ -266,15 +337,33 @@ struct OpMode_DSTAR::Impl {
         self->callActive = true;
 
         uint8_t ambeBits[DSTAR_AMBE_BITS];
-        bool ok = dstar_ambe_wire_decode(frame, ambeBits);
+        int errs = 0;
+        bool ok = dstar_ambe_wire_decode_errs(frame, ambeBits, &errs);
+        {
+            long long t = getTick();
+            if (dsb.lastVoice != 0) {
+                uint32_t gap = (uint32_t)(t - dsb.lastVoice);
+                if (gap > dsb.voiceGapMax) dsb.voiceGapMax = gap;
+            }
+            dsb.lastVoice = t;
+            dsb.frames++;
+            if (!ok) {
+                dsb.fecFail++;
+            } else {
+                dsb.errBits += (uint32_t)errs;
+                if ((uint32_t)errs > dsb.errMax) dsb.errMax = (uint32_t)errs;
+            }
+        }
 
         uint8_t pthSts = audioPath_getStatus(self->rxAudioPath);
         if (pthSts == PATH_CLOSED) {
             self->rxAudioPath = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_RX);
             pthSts = audioPath_getStatus(self->rxAudioPath);
         }
-        if (pthSts != PATH_OPEN)
+        if (pthSts != PATH_OPEN) {
+            dsb.audioFail++;
             return;
+        }
 
         if (self->rxStream < 0) {
             memset(im->rxBuf, 0, sizeof(im->rxBuf));
@@ -287,8 +376,10 @@ struct OpMode_DSTAR::Impl {
         }
 
         stream_sample_t *dst = outputStream_getIdleBuffer(self->rxStream);
-        if (dst == nullptr)
+        if (dst == nullptr) {
+            dsb.audioFail++;
             return;
+        }
 
         bool optOn = (im->curStatus == nullptr) || im->curStatus->dstarAgc;
         if (optOn) {
@@ -312,12 +403,16 @@ struct OpMode_DSTAR::Impl {
                 memset(dst, 0, DSTAR_PCM_SAMPLES * sizeof(int16_t));
         }
 
+        long long ts = getTick();
         outputStream_sync(self->rxStream, true);
+        uint32_t waited = (uint32_t)(getTick() - ts);
+        if (waited > dsb.syncMaxMs) dsb.syncMaxMs = waited;
     }
 
     static void onCallEnd(void *ctx)
     {
         auto *im = static_cast<Impl *>(ctx);
+        dsb.ends++;
         im->owner->callActive = false;
         im->owner->stopRxAudio();
         if (im->curStatus != nullptr)
@@ -329,6 +424,8 @@ struct OpMode_DSTAR::Impl {
         auto *im = static_cast<Impl *>(ctx);
         if (chunk == nullptr)
             return;
+        if ((chunk->flags & AIR_CHUNK_GAP) && im->owner->callActive)
+            dsb.gaps++;
         if (chunk->flags & (AIR_CHUNK_GAP | AIR_CHUNK_NO_SIGNAL)) {
             dstar_stream_reset(&im->rxStreamParser);
             if (chunk->flags & AIR_CHUNK_NO_SIGNAL)
@@ -662,6 +759,14 @@ void OpMode_DSTAR::txState(rtxStatus_t *const status)
                     pcm[i] = static_cast<int16_t>(s);
                 }
             }
+            if (dstarBenchToneHz != 0u) {
+                /* Banco: tono de prueba en lugar del micrófono */
+                uint32_t step = (uint32_t)(((uint64_t)dstarBenchToneHz << 32) / 8000u);
+                for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
+                    pcm[i] = benchSine(dstarBenchPhase);
+                    dstarBenchPhase += step;
+                }
+            }
             uint8_t ambeBits[DSTAR_AMBE_BITS];
             dstar_ambe_encode(&impl->codec, pcm, ambeBits);
             dstar_ambe_wire_encode(ambeBits, voiceWire);
@@ -694,6 +799,7 @@ void OpMode_DSTAR::txState(rtxStatus_t *const status)
         pushPackedBitsLsb(dstar_end, DSTAR_END_BITS);
         hrc7000_dm32_gmsk_stop();
 #endif
+        dstarBenchToneHz = 0u;   /* el próximo PTT real vuelve al micrófono */
         stopTxAudio();
         radio_disableRtx();
         startRx = true;

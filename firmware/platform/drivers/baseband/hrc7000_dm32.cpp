@@ -78,6 +78,7 @@ static int16_t afrxRing[AFRX_RING];
 static volatile uint32_t afrxHead = 0;
 static volatile uint32_t afrxTail = 0;
 static volatile bool afrxActive = false;
+static volatile uint32_t afrxDrops = 0;   /* medias páginas perdidas (ring lleno) */
 static Thread *volatile afrxWaiting = nullptr;
 
 /* --- Unified FM-RAM TX state (D-Star GMSK / M17 4FSK RRC / APRS PCM) --- */
@@ -286,6 +287,8 @@ static void modemSysIsr(void *)
                 afrxWaiting = nullptr;
                 if (w != nullptr)
                     w->IRQwakeup();
+            } else {
+                afrxDrops = afrxDrops + 1u;
             }
         }
     }
@@ -617,6 +620,11 @@ void hrc7000_dm32_afrx_stop(void)
     afrxWaiting = nullptr;
     if (w != nullptr)
         w->IRQwakeup();
+}
+
+uint32_t hrc7000_dm32_afrx_drops(void)
+{
+    return afrxDrops;
 }
 
 bool hrc7000_dm32_afrx_running(void)

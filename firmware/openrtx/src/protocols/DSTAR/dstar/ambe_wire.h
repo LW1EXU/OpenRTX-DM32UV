@@ -9,5 +9,7 @@
 
 void dstar_ambe_wire_encode(const uint8_t bits[DSTAR_AMBE_BITS], uint8_t frame[DSTAR_VOICE_BYTES]);
 bool dstar_ambe_wire_decode(const uint8_t frame[DSTAR_VOICE_BYTES], uint8_t bits[DSTAR_AMBE_BITS]);
+// Same, and *errs = bits corrected by the two Golay words (banco de pruebas)
+bool dstar_ambe_wire_decode_errs(const uint8_t frame[DSTAR_VOICE_BYTES], uint8_t bits[DSTAR_AMBE_BITS], int *errs);
 
 #endif
