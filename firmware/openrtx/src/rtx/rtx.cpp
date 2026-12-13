@@ -10,6 +10,7 @@
 #include "hwconfig.h"
 #include <string.h>
 #include "rtx/rtx.h"
+#include "core/sysdiag.h"
 #include "rtx/OpMode_FM.hpp"
 #include "rtx/OpMode_M17.hpp"
 #ifdef CONFIG_DSTAR
@@ -308,7 +309,21 @@ rtxStatus_t rtx_getCurrentStatus()
     return rtxStatus;
 }
 
+static void rtx_taskBody();
+
 void rtx_task()
+{
+#if defined(DM32UV_DIAG_AFCAP)
+    long long t0 = getTick();
+    rtx_taskBody();
+    sysdiag_rtxLoop((uint32_t)(getTick() - t0) * 1000u);
+    sysdiag_note(rtxStatus.opMode, rtxStatus.opStatus);
+#else
+    rtx_taskBody();
+#endif
+}
+
+static void rtx_taskBody()
 {
     long long now = getTick();
 

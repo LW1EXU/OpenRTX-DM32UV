@@ -22,6 +22,7 @@
 #include "core/gps.h"
 #include "core/voicePrompts.h"
 #include "core/reflectors.h"
+#include "core/sysdiag.h"
 
 #if defined(PLATFORM_TTWRPLUS)
 #include "pmu.h"
@@ -59,10 +60,12 @@ void *ui_threadFunc(void *arg)
     while(state.devStatus != SHUTDOWN)
     {
         time = getTick();
+        sysdiag_uiLoop();
 
         if(input_scanKeyboard(&kbd_msg))
         {
-            ui_pushEvent(EVENT_KBD, kbd_msg.value);
+            if(!ui_pushEvent(EVENT_KBD, kbd_msg.value))
+                sysdiag_evDrop();
         }
 
         pthread_mutex_lock(&state_mutex);   // Lock r/w access to radio state
@@ -197,10 +200,12 @@ void *ui_threadFunc(void *arg)
         }
 
         // Update UI and render on screen, if necessary
+        long long tRender = getTick();
         if(ui_updateGUI() == true)
         {
             gfx_render();
         }
+        sysdiag_uiRender((uint32_t)(getTick() - tRender));
 
         // 40Hz update rate for keyboard and UI
         time += 25;
@@ -222,6 +227,8 @@ void *main_thread(void *arg)
     (void) arg;
 
     long long time = 0;
+
+    sysdiag_start();
 
     #if defined(CONFIG_GPS)
     const struct gpsDevice *gps = platform_initGps();

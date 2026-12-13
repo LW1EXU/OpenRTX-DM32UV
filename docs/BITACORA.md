@@ -115,3 +115,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** OpMode_DSTAR.cpp, ambe2400.c, radio_DM32UV.cpp, rtx.cpp, aprs.c/.h, settings.h, ui.c, ui_menu.c, ui_default.h, tests/bench/banco_digital.cpp, tools/banco-aprs/banco_tx.c
 - **Verificación:** Catch2 13/13, C-SKY OK (normal 309632 B, diag 310912 B), QEMU pendiente final
 - **Siguiente paso:** Flashear (con confirmacion) y probar: RX D-Star con otro equipo; APRS TX FM-RAM vs DDS decodificado por el otro equipo
+
+## PASO #014 | 2026-12-13 16:59:43 -0300 | v6 | PLAN — Plan v6 aprobado: estabilidad primero (Fase 0A revision completa del codigo)
+
+- **Contexto:** `repo:main@f847bce (2 modificados)` | Binario: `309632 B (sha256:a44038fdb948)`
+- **Detalle:** Usuario reporta teclas que no responden/se acumulan, D-Star trabado recibiendo, APRS TX irregular. Plan v6 en docs/PLAN_V6.md. Nota: flasheo v5 informo fallo pero habia escrito 74/76 sectores; el reintento verifico 76/76 (sha 97843261).
+- **Archivos:** docs/PLAN_V6.md
+- **Verificación:** aprobado por usuario
+- **Siguiente paso:** Fase 0A: revision completa del codigo compilado para DM-32UV -> docs/REVISION_V6.md

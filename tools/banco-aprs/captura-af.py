@@ -75,17 +75,18 @@ def main():
     while k < cuantas:
         buf += s.read(8192)
         while True:
-            t = buf.find(b"\nTXSTAT ")
+            ts = [x for x in (buf.find(b"\nTXSTAT "), buf.find(b"\nSYS ")) if x >= 0]
+            t = min(ts) if ts else -1
             e = buf.find(b"\n", t + 1) if t >= 0 else -1
             if t < 0 or e < 0:
                 break
             linea = buf[t + 1:e].decode(errors="replace")
             print(time.strftime("%H:%M:%S"), linea, flush=True)
-            open(os.path.join(SAL, "txstat.log"), "a").write(time.strftime("%Y-%m-%d %H:%M:%S ") + linea + "\n")
+            open(os.path.join(SAL, "sys.log" if linea.startswith("SYS") else "txstat.log"), "a").write(time.strftime("%Y-%m-%d %H:%M:%S ") + linea + "\n")
             buf = buf[:t] + buf[e:]
         i = buf.find(b"\nAFCAP2")
         if i < 0:
-            keep = buf.rfind(b"\nTXSTAT")
+            keep = max(buf.rfind(b"\nTXSTAT"), buf.rfind(b"\nSYS "))
             buf = buf[keep:] if keep >= 0 else buf[-16:]; continue
         need = i + 8 + 28
         while len(buf) < need:
