@@ -197,6 +197,7 @@ void fd6818_fm_tx_prepare(fd6818_t *dev);
 // Internal Tone1 DDS transmitter (used for clean AFSK Bell 202 APRS TX with mic ADC muted)
 void fd6818_tx_tone_start(fd6818_t *dev, uint16_t hz, uint8_t gain);
 void fd6818_tx_tone_hz(fd6818_t *dev, uint16_t hz);
+void fd6818_tx_tone_gain(fd6818_t *dev, uint8_t gain);
 void fd6818_tx_tone_stop(fd6818_t *dev);
 // TX CTCSS from the FD6818 (hz_x10 = 0: sub-audio off)
 void fd6818_set_tx_ctcss(fd6818_t *dev, uint16_t hz_x10);

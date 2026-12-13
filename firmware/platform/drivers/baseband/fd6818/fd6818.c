@@ -296,6 +296,11 @@ void fd6818_tx_tone_hz(fd6818_t *dev, uint16_t hz)
 	fd6818_write(dev, FD6818_REG_TONE1, tone_freq_word(hz));
 }
 
+void fd6818_tx_tone_gain(fd6818_t *dev, uint8_t gain)
+{
+	fd6818_write(dev, FD6818_REG_TONES, (uint16_t)(0x8000u | (((uint16_t)gain & 0x7Fu) << 8)));
+}
+
 void fd6818_tx_tone_stop(fd6818_t *dev)
 {
 	fd6818_write(dev, FD6818_REG_TONES, 0x0000u);

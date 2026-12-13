@@ -25,6 +25,7 @@ extern "C" {
 #include "pinmap.h"
 #include "registers.h"
 #include <miosix.h>
+#include <string.h>
 
 extern "C" bool nvm_readDataFlash(uint32_t addr, void *buf, uint32_t len);
 
@@ -358,10 +359,27 @@ extern "C" void radio_dm32uv_rxSleep(bool sleep)
 /* Dedicated APRS Bell 202 AFSK TX using FD6818 hardware Tone1 DDS (0x70/0x71).
  * Mutes mic ADC inside FD6818 (0x30 = 0xC3FA) and keys exact 1200/2200 Hz tones
  * timed on the 64-bit Miosix nanosecond clock for zero hum and exact 1200 baud. */
-extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
-                                        uint16_t carrierMs,
-                                        const uint8_t *nrziBits, size_t nbits)
+/* Estadísticas de la última transmisión (banco APRS) */
+typedef struct {
+    uint32_t bitsSent;      /* bits transmitidos */
+    uint32_t maxLateUs;     /* mayor atraso de un cambio de bit respecto del reloj */
+    uint32_t lateBits;      /* bits que empezaron más de 200 us tarde */
+    uint32_t durationMs;    /* duración de la parte de datos */
+    bool aborted;           /* cortado por la perilla de encendido */
+} aprsTxStats_t;
+
+extern "C" bool radio_dm32uv_aprsTxBitsEx(uint32_t hz, uint32_t powerMw,
+                                          uint16_t carrierMs,
+                                          const uint8_t *nrziBits, size_t nbits,
+                                          uint8_t gain1200, uint8_t gain2200,
+                                          aprsTxStats_t *st)
 {
+    aprsTxStats_t dummy;
+    if (st == NULL)
+        st = &dummy;
+    memset(st, 0, sizeof(*st));
+    if (gain1200 > 127u) gain1200 = 127u;
+    if (gain2200 > 127u) gain2200 = 127u;
     if (rfUnlocked || !txFreqAllowed(hz) || nrziBits == NULL || nbits == 0u)
         return false;
 
@@ -405,16 +423,32 @@ extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
         delayMs(carrierMs);
 
     uint16_t lastHz = (nrziBits[0] & 1u) ? 2200u : 1200u;
-    fd6818_tx_tone_start(&fd, lastHz, 66u);
+    fd6818_tx_tone_start(&fd, lastHz, (lastHz == 2200u) ? gain2200 : gain1200);
+    const bool perToneGain = (gain1200 != gain2200);
 
     const long long startNs = miosix::getTime();
     for (size_t i = 0; i < nbits; ++i) {
-        if (!platform_pwrButtonStatus())
+        if (!platform_pwrButtonStatus()) {
+            st->aborted = true;
             break;
+        }
         uint16_t bitHz = ((nrziBits[i >> 3] >> (i & 7u)) & 1u) ? 2200u : 1200u;
         if (bitHz != lastHz) {
             fd6818_tx_tone_hz(&fd, bitHz);
+            if (perToneGain)
+                fd6818_tx_tone_gain(&fd, (bitHz == 2200u) ? gain2200 : gain1200);
             lastHz = bitHz;
+        }
+        /* Atraso del comienzo de este bit respecto de su hora ideal */
+        long long bitStartNs = startNs
+            + static_cast<long long>((static_cast<uint64_t>(i) * 1000000000ULL) / 1200ULL);
+        long long lateNs = miosix::getTime() - bitStartNs;
+        if (lateNs > 0) {
+            uint32_t lateUs = static_cast<uint32_t>(lateNs / 1000);
+            if (lateUs > st->maxLateUs)
+                st->maxLateUs = lateUs;
+            if (lateUs > 200u)
+                st->lateBits++;
         }
         long long nextNs = startNs
             + static_cast<long long>((static_cast<uint64_t>(i + 1u) * 1000000000ULL) / 1200ULL);
@@ -422,7 +456,9 @@ extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
             if (!platform_pwrButtonStatus())
                 break;
         }
+        st->bitsSent = static_cast<uint32_t>(i + 1u);
     }
+    st->durationMs = static_cast<uint32_t>((miosix::getTime() - startNs) / 1000000);
 
     fd6818_tx_tone_stop(&fd);
     paOff();
@@ -431,6 +467,14 @@ extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
         fd6818_set_mode(&fd, FD6818_MODE_DMR);
     radioStatus = OFF;
     return true;
+}
+
+extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
+                                        uint16_t carrierMs,
+                                        const uint8_t *nrziBits, size_t nbits)
+{
+    return radio_dm32uv_aprsTxBitsEx(hz, powerMw, carrierMs, nrziBits, nbits,
+                                     66u, 66u, NULL);
 }
 
 /* --- OpenRTX radio.h API --- */
