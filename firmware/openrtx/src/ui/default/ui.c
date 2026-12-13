@@ -51,6 +51,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
+#include <pthread.h>
 #include "ui/ui_default.h"
 #include "rtx/rtx.h"
 #include "interfaces/platform.h"
@@ -372,6 +373,12 @@ static long long last_event_tick = 0;
 static uint8_t evQueue_rdPos;
 static uint8_t evQueue_wrPos;
 static event_t evQueue[MAX_NUM_EVENTS];
+/* Two producers (main thread: status every 100 ms; UI thread: keys) share
+ * evQueue_wrPos, so pushes are serialised. At most one status event waits in
+ * the queue: a slow UI loop no longer fills it with status events and drops
+ * key presses. */
+static pthread_mutex_t evQueue_mtx = PTHREAD_MUTEX_INITIALIZER;
+static volatile bool   evQueue_statusPending = false;
 
 
 static void _ui_calculateLayout(layout_t *layout)
@@ -1685,7 +1692,11 @@ void ui_updateFSM(bool *sync_rtx)
     // Pop an event from the queue
     uint8_t newTail = (evQueue_rdPos + 1) % MAX_NUM_EVENTS;
     event_t event   = evQueue[evQueue_rdPos];
+    pthread_mutex_lock(&evQueue_mtx);
     evQueue_rdPos   = newTail;
+    if(event.type == EVENT_STATUS)
+        evQueue_statusPending = false;
+    pthread_mutex_unlock(&evQueue_mtx);
 
     // There is some event to process, we need an UI redraw.
     // UI redraw request is cancelled if we're in standby mode.
@@ -3852,19 +3863,34 @@ bool ui_updateGUI()
 
 bool ui_pushEvent(const uint8_t type, const uint32_t data)
 {
+    pthread_mutex_lock(&evQueue_mtx);
+
+    // A status event is already waiting: it carries no data, merge them
+    if((type == EVENT_STATUS) && evQueue_statusPending)
+    {
+        pthread_mutex_unlock(&evQueue_mtx);
+        return true;
+    }
+
     uint8_t newHead = (evQueue_wrPos + 1) % MAX_NUM_EVENTS;
 
     // Queue is full
-    if(newHead == evQueue_rdPos) return false;
+    if(newHead == evQueue_rdPos)
+    {
+        pthread_mutex_unlock(&evQueue_mtx);
+        return false;
+    }
 
-    // Preserve atomicity when writing the new element into the queue.
     event_t event;
     event.type    = type;
     event.payload = data;
 
     evQueue[evQueue_wrPos] = event;
     evQueue_wrPos = newHead;
+    if(type == EVENT_STATUS)
+        evQueue_statusPending = true;
 
+    pthread_mutex_unlock(&evQueue_mtx);
     return true;
 }
 
