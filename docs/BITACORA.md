@@ -83,3 +83,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** .gitmodules (borrado), firmware/, miosix-kernel/, .gitignore, README.md, CHANGELOG.md, docs/, tools/, tests/qemu/, releases/v0.3.0/
 - **Verificación:** sha256 release == build flasheado; git status limpio
 - **Siguiente paso:** git push origin main con credenciales del usuario; luego pruebas en campo de v4
+
+## PASO #010 | 2026-12-13 18:14:21 -0300 | v0.3.1-dev | arreglo — APRS TX: causa encontrada (desviación) con banco por cable
+
+- **Contexto:** `-` | Binario: `308664 B (sha256:87d7a8cf0d3f)`
+- **Detalle:** Rama aprs-tx-banco desde v0.3.0. Modo banco: órdenes TX por cable, paquetes >BANCO #n. TX del handy siempre completo (bits 666/666, atraso máx ~108 us); un tercer equipo oye todos perfectos. OpenDMR (filtro angosto) decodifica según nivel DDS: 20-45 12/12, 55 0/3, 66 ~3/20, 90 0/3. Se fija 32. Descartado: RX Save (con OFF igual fallaba). Pendiente aparte: wakeFd (los flags de sueño se bajan sin despertar el FD6818).
+- **Archivos:** radio_DM32UV.cpp, rtx.cpp, platform.c, fd6818.c/.h
+- **Verificación:** Banco en campo 47 paquetes; Catch2 13/13; QEMU 4/4
+- **Siguiente paso:** Grabar v0.3.0+APRS 32 y probar beacon real desde el menú.
