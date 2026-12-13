@@ -25,6 +25,7 @@
 
 #ifdef PLATFORM_DM32UV
 #include "drivers/baseband/hrc7000_dm32.h"
+#include "drivers/baseband/afcap_diag.h"
 #endif
 
 extern "C" {
@@ -228,6 +229,9 @@ struct OpMode_DSTAR::Impl {
     static void onCallStart(const dstar_header_t *hdr, void *ctx)
     {
         auto *im = static_cast<Impl *>(ctx);
+#ifdef PLATFORM_DM32UV
+        afcap_arm('D', 1500u);
+#endif
         dstar_ambe_reset(&im->codec);
         im->rxPrevSample = 0;
         im->lastVoiceMs = getTick();
@@ -293,14 +297,17 @@ struct OpMode_DSTAR::Impl {
         bool optOn = (im->curStatus == nullptr) || im->curStatus->dstarAgc;
         if (optOn) {
             /* Use MBE's native Packet Loss Concealment (bits == NULL on FEC failure)
-             * instead of hard silence clicks, then apply a gentle zero-phase 3-tap
-             * [1, 6, 1]/8 post-filter + +2 dB soft-limited makeup gain. */
+             * instead of hard silence clicks, then a zero-phase 3-tap presence
+             * filter [-1, 10, -1]/8 (0 dB at DC, +1.9 dB @ 2 kHz, +3.1 dB @ 3 kHz)
+             * + +2 dB soft-limited makeup gain. The previous [1, 6, 1]/8 low-pass
+             * (-2.5 dB @ 2 kHz, -4.8 dB @ 3 kHz) made RX sound muffled (field
+             * report 2026-12-13: "como dentro de un tupper"). */
             dstar_ambe_decode(&im->codec, ok ? ambeBits : nullptr, dst);
             int16_t prev = im->rxPrevSample;
             for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
                 int16_t cur = dst[i];
                 int16_t nxt = ((i + 1u) < DSTAR_PCM_SAMPLES) ? dst[i + 1u] : cur;
-                int32_t flt = ((int32_t)prev + (int32_t)cur * 6 + (int32_t)nxt + 4) >> 3;
+                int32_t flt = ((int32_t)cur * 10 - (int32_t)prev - (int32_t)nxt + 4) >> 3;
                 prev = cur;
                 dst[i] = softLimit16((flt * 5) >> 2);
             }
@@ -504,13 +511,23 @@ void OpMode_DSTAR::rxState(rtxStatus_t *const status)
         if (!hrc7000_dm32_afrx_running()) {
             sleepFor(0, 20);
         } else {
+            /* Vaciar todo lo acumulado (hasta 8 x 256 = 256 ms) en cada vuelta:
+             * el procesamiento de voz puede bloquear este hilo en la salida de audio. */
             int16_t buf[256];
-            size_t n = hrc7000_dm32_afrx_read(buf, 256u, 35u);
-            if (n > 0u) {
+            uint32_t tmo = 35u;
+            for (int pass = 0; pass < 8; ++pass) {
+                size_t n = hrc7000_dm32_afrx_read(buf, 256u, tmo);
+                if (n == 0u)
+                    break;
+                tmo = 0u;
                 air_softmodem_rx(&impl->softmodem, buf, static_cast<uint16_t>(n),
                                  impl->sampleTimeUs);
                 impl->sampleTimeUs += static_cast<uint32_t>(n) * 125u;
+                afcap_push(buf, n);
+                if (n < 256u)
+                    break;
             }
+            afcap_service();
         }
     } else {
         sleepFor(0, 20);

@@ -16,6 +16,7 @@
 #include "registers.h"
 #include <interfaces/interrupts.h>
 #include <miosix.h>
+#include "drivers/baseband/afcap_diag.h"
 #include <string.h>
 
 using namespace miosix;
@@ -59,7 +60,9 @@ using namespace miosix;
 #define FM_TONE4_DEFAULT 0x0BD10D10u
 
 #define AFRX_HALF 256u
-#define AFRX_RING 1024u /* 4 halves = 128 ms */
+#define AFRX_RING 4096u /* 16 halves = 512 ms: D-Star decodifica AMBE y sincroniza
+                            * la salida de audio en el mismo hilo; con 128 ms se
+                            * perdían medias páginas (campo 2026-12-13). */
 
 #define FMTX_HALF 256u
 #define FMTX_SYM_Q_SIZE 1024u /* power of two, ~213 ms of symbols */
@@ -79,6 +82,7 @@ static volatile uint32_t afrxHead = 0;
 static volatile uint32_t afrxTail = 0;
 static volatile bool afrxActive = false;
 static Thread *volatile afrxWaiting = nullptr;
+static volatile uint32_t afrxDrops = 0;   /* medias páginas perdidas por ring lleno */
 
 /* --- Unified FM-RAM TX state (D-Star GMSK / M17 4FSK RRC / APRS PCM) --- */
 typedef enum {
@@ -116,13 +120,7 @@ static struct {
 
 /* Polyphase Gaussian pulses for D-Star GMSK (DM32-nxdn-p25):
  * 3/5 symbol advance per 8 kHz sample (4800 sym/s). */
-static const int16_t gmsk_pulse_bt45[5][8] = {
-    { 0, 0, 460, 5012, 9358, 1373, 17, 0 },
-    { 0, 3, 831, 7277, 7277, 831, 3, 0 },
-    { 0, 17, 1373, 9358, 5012, 460, 0, 0 },
-    { 0, 72, 2160, 10482, 3295, 212, 0, 0 },
-    { 0, 212, 3295, 10482, 2160, 72, 0, 0 },
-};
+/* (La tabla gmsk_pulse_bt45 se quitó: BT efectivo ~0.3, ojo 29 %. Ver docs/PLAN_V5.md bloque G.) */
 
 static const int16_t gmsk_pulse_bt50[5][8] = {
     { 0, 1, 8191, 8191, 1, 0, 0, 0 },
@@ -188,13 +186,31 @@ static inline void audioBitsLocked(uint32_t set, uint32_t clear)
     SOCSYS->AUDIO_CONTROL = audioCtlShadow;
 }
 
+/* Estadísticas de TX FM-RAM: símbolos enviados y símbolos de relleno por
+ * cola vacía DESPUÉS de haber recibido datos (el arranque no cuenta). */
+static volatile uint32_t fmtxStatSyms = 0;
+static volatile uint32_t fmtxStatUnderSyms = 0;
+static volatile uint32_t fmtxStatUnderEvents = 0;
+static volatile bool fmtxStatGotData = false;
+static volatile bool fmtxStatInUnder = false;
+
 static int8_t fmtxNextSymbolIsr()
 {
     uint32_t t = fmtx.qTail;
     if (t != fmtx.qHead) {
         int8_t sym = fmtx.symQ[t & (FMTX_SYM_Q_SIZE - 1u)];
         fmtx.qTail = t + 1u;
+        fmtxStatSyms = fmtxStatSyms + 1u;
+        fmtxStatGotData = true;
+        fmtxStatInUnder = false;
         return sym;
+    }
+    if (fmtxStatGotData && !fmtx.stopping) {
+        fmtxStatUnderSyms = fmtxStatUnderSyms + 1u;
+        if (!fmtxStatInUnder) {
+            fmtxStatUnderEvents = fmtxStatUnderEvents + 1u;
+            fmtxStatInUnder = true;
+        }
     }
     if (fmtx.stopping) {
         if (fmtx.zeroSyms < 8u)
@@ -236,7 +252,9 @@ static void fmtxFillHalfIsr(uint8_t half)
     const int16_t (*pulse)[8] =
         (fmtx.mode == FMTX_MODE_M17)
             ? m17_rrc_pulse
-            : (fmtx.rfB ? gmsk_pulse_bt50 : gmsk_pulse_bt45);
+            : gmsk_pulse_bt50; /* RF-A y RF-B: la bt45 cerraba el ojo al 29 %
+                                * (BT efectivo ~0.3) -> TX D-Star entrecortado,
+                                * robótico y ~4 dB menos de alcance (banco_digital). */
 
     for (unsigned i = 0; i < FMTX_HALF; i++) {
         unsigned phase = fmtx.phase;
@@ -286,6 +304,8 @@ static void modemSysIsr(void *)
                 afrxWaiting = nullptr;
                 if (w != nullptr)
                     w->IRQwakeup();
+            } else {
+                afrxDrops = afrxDrops + 1u;
             }
         }
     }
@@ -619,6 +639,11 @@ void hrc7000_dm32_afrx_stop(void)
         w->IRQwakeup();
 }
 
+uint32_t hrc7000_dm32_afrx_drops(void)
+{
+    return afrxDrops;
+}
+
 bool hrc7000_dm32_afrx_running(void)
 {
     return afrxActive;
@@ -662,6 +687,11 @@ static void fmtxStart(fmtx_mode_t mode, bool rf_b, uint32_t dmr_mod_bias,
                       uint16_t dev_outer_hz)
 {
     hrc7000_dm32_afrx_stop();
+    fmtxStatSyms = 0u;
+    fmtxStatUnderSyms = 0u;
+    fmtxStatUnderEvents = 0u;
+    fmtxStatGotData = false;
+    fmtxStatInUnder = false;
 
     FastGlobalIrqLock lock;
     memset(&fmtx, 0, sizeof(fmtx));
@@ -702,6 +732,14 @@ static void fmtxStart(fmtx_mode_t mode, bool rf_b, uint32_t dmr_mod_bias,
     fmtx.active = true;
     SOCSYS->SYS_INTERP_MASK = SYS_INTERP_FM_TX;
     SOCSYS->FM_PTT = 1u;
+}
+
+extern "C" void hrc7000_dm32_fmtx_stats(uint32_t *syms, uint32_t *underSyms,
+                                        uint32_t *underEvents)
+{
+    if (syms) *syms = fmtxStatSyms;
+    if (underSyms) *underSyms = fmtxStatUnderSyms;
+    if (underEvents) *underEvents = fmtxStatUnderEvents;
 }
 
 static void fmtxStop(void)
@@ -782,6 +820,7 @@ void hrc7000_dm32_gmsk_push_bits(const uint8_t *bits, size_t nbits)
 void hrc7000_dm32_gmsk_stop(void)
 {
     fmtxStop();
+    afcap_txReport('D');
 }
 
 /* --- M17 4FSK RRC TX via HR_C7000 FM sample RAM --- */
@@ -814,6 +853,7 @@ void hrc7000_dm32_m17_push_symbols(const int8_t *syms, size_t nsyms)
 void hrc7000_dm32_m17_stop(void)
 {
     fmtxStop();
+    afcap_txReport('M');
 }
 
 /* --- Raw 8 kHz PCM TX via HR_C7000 FM sample RAM (APRS Bell 202) --- */

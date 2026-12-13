@@ -1,0 +1,69 @@
+
+=== M17 RX (SoftDemod8k + FrameDecoder del firmware), 10 transmisiones de 1 s ===
+tramas de voz OK % (indicativo recibido: LSF o LICH)   FI +/-12.5 kHz como en el handy
+C/N dB |  TX referencia    |  TX handy (FM-RAM)
+    24 | 100.0% (10/10) | 100.0% (10/10)
+    22 | 100.0% (10/10) | 100.0% (10/10)
+    20 | 100.0% (10/10) | 100.0% (10/10)
+    18 | 100.0% (10/10) | 100.0% (10/10)
+    16 | 100.0% (10/10) | 100.0% (10/10)
+    14 | 100.0% (10/10) | 100.0% (10/10)
+    12 | 100.0% (10/10) | 100.0% (10/10)
+    10 |  99.2% (10/10) | 100.0% (10/10)
+     8 |  91.6% ( 9/10) |  86.4% (10/10)
+     6 |  11.6% ( 1/10) |  10.8% ( 0/10)
+     4 |   0.0% ( 0/10) |   0.0% ( 0/10)
+Ancho de FI cerca del umbral (TX referencia): C/N | FI +/-12.5k | FI +/-9k | FI +/-6.25k
+   10 |   99.6% LSF 10/10 |  100.0% LSF 10/10 |  100.0% LSF 10/10 |
+    8 |   90.8% LSF 10/10 |   98.8% LSF 10/10 |   99.6% LSF 10/10 |
+    6 |   11.6% LSF 1/10 |   60.8% LSF 6/10 |   89.6% LSF 10/10 |
+    4 |    0.0% LSF 0/10 |    2.4% LSF 0/10 |   23.2% LSF 0/10 |
+Efectos de canal a C/N 14 dB (TX referencia):
+  ideal        100.0% (LSF 10/10)
+  +1 kHz frec  100.0% (LSF 10/10)
+  -2 kHz frec  100.0% (LSF 10/10)
+  reloj 50ppm  100.0% (LSF 10/10)
+  reloj 500ppm 100.0% (LSF 10/10)
+  reloj 0.2%    78.8% (LSF 10/10)
+  reloj 0.5%     0.0% (LSF 0/10)
+  reloj +1%      0.0% (LSF 0/10)
+  desv 70%     100.0% (LSF 10/10)
+  desv 130%    100.0% (LSF 10/10)
+
+=== D-Star RX (air_softmodem + dstar_stream + FEC AMBE del firmware), 10 transmisiones de 1.3 s ===
+polaridad de bits que decodifica: normal (normal 63/63, invertida 63/63 tramas)
+voz FEC OK % (encabezado / mensaje)   FI +/-6.25 kHz como en el handy
+C/N dB | referencia GMSK | handy bt45 actual | handy bt50(B) actual | PROPUESTA bt50 ok
+    24 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    22 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    20 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    18 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    16 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    14 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    12 |  100.0% hdr10/10 |   90.2% hdr 9/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+    10 |  100.0% hdr10/10 |   70.5% hdr 7/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+     8 |   93.2% hdr 9/10 |   16.0% hdr 1/10 |  100.0% hdr10/10 |  100.0% hdr10/10 |
+     6 |   86.5% hdr 8/10 |    0.0% hdr 0/10 |  100.0% hdr10/10 |   86.0% hdr 8/10 |
+     4 |   37.6% hdr 4/10 |    0.0% hdr 0/10 |   28.7% hdr 2/10 |   19.7% hdr 0/10 |
+Efectos de canal a C/N 14 dB (TX referencia):
+  ideal        100.0% (hdr 10 msg 10)/10
+  +1 kHz frec  100.0% (hdr 10 msg 10)/10
+  -2 kHz frec  100.0% (hdr 10 msg 10)/10
+  reloj 50ppm  100.0% (hdr 10 msg 10)/10
+  reloj 100ppm 100.0% (hdr 10 msg 10)/10
+  reloj 200ppm  98.7% (hdr 10 msg 10)/10
+  reloj 500ppm  56.8% (hdr 10 msg 9)/10
+  reloj 0.5%     0.0% (hdr 0 msg 0)/10
+  reloj +1%      0.0% (hdr 0 msg 0)/10
+  reloj +2.5%    0.0% (hdr 0 msg 0)/10
+  desv 70%     100.0% (hdr 10 msg 10)/10
+  desv 130%    100.0% (hdr 10 msg 10)/10
+  FI +/-12.5k  100.0% (hdr 10 msg 10)/10
+
+=== Calidad de la forma de onda TX (sin ruido) ===
+  M17 referencia (tras RRC RX) apertura del ojo  99.7%   error RMS   0.1%  (retardo 160)
+  M17 handy FM-RAM (tras RRC)  apertura del ojo  94.5%   error RMS   1.8%  (retardo 165)
+  D-Star ref GMSK BT0.5        apertura del ojo  87.6%   error RMS   8.2%  (retardo 24)
+  D-Star handy FM-RAM bt45     apertura del ojo  29.0%   error RMS  44.3%  (retardo 85)
+  D-Star handy FM-RAM bt50 (B) apertura del ojo  83.0%   error RMS   8.9%  (retardo 73)
+  D-Star PROPUESTA bt50 ok     apertura del ojo  83.0%   error RMS   8.9%  (retardo 85)

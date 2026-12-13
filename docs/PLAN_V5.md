@@ -1,6 +1,6 @@
 # Plan v5 — OpenRTX DM-32UV: APRS RX robusto + herramientas que explotan el hardware
 
-**Estado:** PROPUESTO — pendiente de aprobación del usuario (2026-12-13).
+**Estado:** APROBADO por el usuario (2026-12-13). Agregado: banco de pruebas M17 y D-Star RX/TX (Bloque G).
 **Punto de partida:** v4 en campo (FM, M17 y D-Star "perfectos"; APRS TX perfecto; APRS RX "no decodifica").
 **Equipo ahora:** build de diagnóstico `diag-afcap v2` (sha `ecaa4ece…`). Hay que volver a una build normal (ver A1).
 
