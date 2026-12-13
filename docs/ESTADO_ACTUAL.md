@@ -2,6 +2,8 @@
 
 **Última actualización:** 2026-12-13  
 **Versión flasheada en el handy:** **v4** (`openrtx_dm32uv.bin`, `305 120 B`, `SHA-256: 4b3f37cbed70aa10...`, `75/75` sectores verificados)  
+**Firmware en el handy ahora (2026-12-13 14:39):** build de diagnóstico `diag-afcap v2` (`sha256 ecaa4ece…`) = v4 + volcado AF de APRS por UART0. Volver a build normal en el paso A1 del plan v5.  
+**Plan propuesto:** [`docs/PLAN_V5.md`](PLAN_V5.md) (pendiente de aprobación).  
 **Plan ejecutado:** [`docs/PLAN_V4.md`](PLAN_V4.md) (Bloque A + Bloque B + C1 AM Banda Aérea completados y flasheados; C2 RDA5807M WFM pendiente para v5)
 
 ---
@@ -30,7 +32,7 @@
 | D-Star RX / TX (AMBE-2400 MBE punto fijo) + Reflectores | **OK (Hardware)** | AGC TX Q8 + PLC RX + `RPT1`/`RPT2` col. 8 + `DSTAR_FLAG_REPEATER` + preámbulo 120 ms. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Motores `FM-RAM` y `HW 4FSK`, polaridad TX/RX independiente, `bw_fm_25k`, soft Viterbi `uint32_t`. |
 | APRS TX (FD6818 Tone1 DDS `0x70`/`0x71`, `0x30=0xC3FA`) | **LISTO EN v4 (hasta 1000 ms)** | Sin zumbido, 1200 baud exactos, `TX Delay` ampliado de `0..500 ms` a **`0..1000 ms`** (`nrziBuf[640]`, 5120 bits), SmartBeaconing automático en `threads.c`. |
-| **APRS RX (Decodificador Bell 202 en FM)** | **CORREGIDO EN v4 (falta prueba en campo)** | En FM con APRS activo, FD6818 pasa a `FD6818_MODE_DMR` (ruta I/Q probada de M17/D-Star) → `HR_C7000 RF_ADC` → `MODEM_FM_RX_AUDIO` plano 8 kHz (`FM_BANDWIDTH=0x00`), audio parlante por DAC interno (`SPK_SOURCE=0`, `AUDIO_CONTROL_FM_PLAY`), `rxSleep` bloqueado durante APRS, nivel en vivo `L:<afLvl>` en `Menu → APRS`. |
+| **APRS RX (Decodificador Bell 202 en FM)** | **FUNCIONA con señal fuerte (prueba 2026-12-13: 18 paquetes/3 min, Last Heard OK); margen chico con señal débil/twist alto y pérdidas de muestras intermitentes → Plan v5 Bloque A** | En FM con APRS activo, FD6818 pasa a `FD6818_MODE_DMR` (ruta I/Q probada de M17/D-Star) → `HR_C7000 RF_ADC` → `MODEM_FM_RX_AUDIO` plano 8 kHz (`FM_BANDWIDTH=0x00`), audio parlante por DAC interno (`SPK_SOURCE=0`, `AUDIO_CONTROL_FM_PLAY`), `rxSleep` bloqueado durante APRS, nivel en vivo `L:<afLvl>` en `Menu → APRS`. |
 | GPS (`ATGM336H`, UART1, `PTB12` active-low) | **LISTO EN v4 (Maidenhead + SmartBeacon)** | Lee NMEA, fija RTC, muestra **Grid Maidenhead 6 caracteres** (`GF05tj`) en `Menu → GPS` y dispara SmartBeaconing APRS. |
 | AM Banda Aérea (108–136 MHz, RX-only) | **LISTO EN v4 (QEMU OK, falta campo)** | `CONFIG_AM_RX=1` activo en `fd6818` (AGC 42 pasos, `FD6818_BW_AM=0x0048`), `vhf_minFreq=108`, badge `AM AIR [RX]`, `Settings → Radio → AM Airband` (`Auto/FM/AM`), TX bloqueado por hardware fuera de bandas de aficionado. |
 | Radio FM Comercial (`RDA5807M`, 65–108 MHz) | **Pendiente (futuro v5)** | Chip presente en `PTA25`/`PTA26`; reservado para siguiente iteración tras validar v4 en campo. |

@@ -22,3 +22,7 @@ __pycache__/
 *.swp
 Thumbs.db
 desktop.ini
+
+# Banco APRS: binario compilado y capturas del handy
+tools/banco-aprs/banco
+tools/banco-aprs/capturas/
