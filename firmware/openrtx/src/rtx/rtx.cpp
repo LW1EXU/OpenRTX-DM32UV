@@ -101,6 +101,10 @@ static void switchOpModeIfNeeded()
 
         currMode->disable();
         rtxStatus.opStatus = OFF;
+        /* The old mode cannot clear its "call in progress" flags any more:
+         * left set they held dual watch, BCL and the RX indicator forever. */
+        rtxStatus.lsfOk   = false;
+        rtxStatus.dstarOk = false;
 
         switch (rtxStatus.opMode) {
             case OPMODE_NONE:  currMode = &noMode;    break;
