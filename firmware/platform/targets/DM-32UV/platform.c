@@ -90,6 +90,16 @@ static char benchLine[64];
 static uint8_t benchLen = 0u;
 static char benchCmd[64];
 static volatile bool benchReady = false;
+/* PTT virtual del banco (D-Star/M17 TX por cable): activo hasta este tick.
+ * "STOP" por el cable lo corta en el acto, aun en plena transmisión. */
+static volatile long long benchPttUntil = 0;
+
+void platform_dm32uv_benchPtt(uint32_t ms)
+{
+    if (ms > 15000u)
+        ms = 15000u;
+    benchPttUntil = (ms == 0u) ? 0 : (getTick() + (long long)ms);
+}
 
 static inline uint32_t benchIrqOff(void)
 {
@@ -106,6 +116,11 @@ static inline void benchIrqRestore(uint32_t psr)
 static void benchByte(uint8_t b)
 {
     if ((b == '\n') || (b == '\r')) {
+        if ((benchLen == 4u) && (memcmp(benchLine, "STOP", 4) == 0)) {
+            benchPttUntil = 0;
+            benchLen = 0u;
+            return;
+        }
         if ((benchLen > 0u) && !benchReady) {
             memcpy(benchCmd, benchLine, benchLen);
             benchCmd[benchLen] = '\0';
@@ -165,6 +180,9 @@ bool platform_getPttStatus()
     benchIrqRestore(psr);
     if (sawSerial)
         uartQuietUntil = now + 50;
+
+    if (now < benchPttUntil)
+        return true;
 
     if (now < uartQuietUntil)
         return false;

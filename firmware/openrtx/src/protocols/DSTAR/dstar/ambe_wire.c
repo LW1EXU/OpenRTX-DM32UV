@@ -55,6 +55,12 @@ void dstar_ambe_wire_encode(const uint8_t bits[DSTAR_AMBE_BITS], uint8_t frame[D
 
 bool dstar_ambe_wire_decode(const uint8_t frame[DSTAR_VOICE_BYTES], uint8_t bits[DSTAR_AMBE_BITS])
 {
+	int errs;
+	return dstar_ambe_wire_decode_errs(frame, bits, &errs);
+}
+
+bool dstar_ambe_wire_decode_errs(const uint8_t frame[DSTAR_VOICE_BYTES], uint8_t bits[DSTAR_AMBE_BITS], int *errs)
+{
 	uint32_t words[4] = {0};
 	uint16_t a, b;
 	for (unsigned w = 0; w < 4; w++) {
@@ -63,8 +69,14 @@ bool dstar_ambe_wire_decode(const uint8_t frame[DSTAR_VOICE_BYTES], uint8_t bits
 			words[w] = (words[w] << 1) | ((frame[pos / 8] >> (7u - pos % 8)) & 1u);
 		}
 	}
-	if (ambeGolay24Decode(words[0], &a) < 0 || ambeGolay23Decode(words[1] ^ ambeC1Mask(a), &b) < 0)
+	*errs = -1;
+	int e0 = ambeGolay24Decode(words[0], &a);
+	if (e0 < 0)
 		return false;
+	int e1 = ambeGolay23Decode(words[1] ^ ambeC1Mask(a), &b);
+	if (e1 < 0)
+		return false;
+	*errs = e0 + e1;
 	words[0] = a;
 	words[1] = b;
 	unsigned at = 0;
