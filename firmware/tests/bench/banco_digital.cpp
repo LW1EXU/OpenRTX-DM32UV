@@ -334,6 +334,8 @@ struct RxDstar {
     air_softmodem_t modem;
     dstar_stream_t parser;
     int header = 0, headerOk = 0, voice = 0, voiceFecOk = 0, msgOk = 0;
+    dstar_ambe_t *dec = nullptr;        /* con SALIDA_WAV: decodifica la voz */
+    std::vector<int16_t> *audio = nullptr;
 };
 
 static void dsStart(const dstar_header_t *h, void *ctx)
@@ -349,7 +351,13 @@ static void dsVoice(const uint8_t fr[DSTAR_VOICE_BYTES], void *ctx)
     auto *r = static_cast<RxDstar *>(ctx);
     uint8_t bits[DSTAR_AMBE_BITS];
     r->voice++;
-    if (dstar_ambe_wire_decode(fr, bits)) r->voiceFecOk++;
+    bool ok = dstar_ambe_wire_decode(fr, bits);
+    if (ok) r->voiceFecOk++;
+    if (r->dec) {
+        int16_t pcm[160];
+        dstar_ambe_decode(r->dec, ok ? bits : nullptr, pcm);
+        r->audio->insert(r->audio->end(), pcm, pcm + 160);
+    }
 }
 static void dsEnd(void *ctx) { (void)ctx; }
 static void dsMsg(const char t[DSTAR_MESSAGE_CHARS + 1], void *ctx)
@@ -676,11 +684,28 @@ static void archivoDstar(const char *path)
     dstar_stream_ops_t ops = { dsStart, dsVoice, dsEnd, dsMsg, nullptr, dsLate };
     dstar_stream_init(&rx->parser, &ops, rx);
     air_softmodem_rx_open(&rx->modem, &dstarRxProfile, 8000u, 0u, dsChunk, rx);
+    const char *wav = getenv("SALIDA_WAV");
+    std::vector<int16_t> audio;
+    if (wav) {
+        rx->dec = new dstar_ambe_t;
+        dstar_ambe_reset(rx->dec);
+        rx->audio = &audio;
+    }
     uint32_t tus = 0;
     for (size_t i = 0; i < pcm.size(); i += 256) {
         uint16_t m = (uint16_t)std::min<size_t>(256, pcm.size() - i);
         air_softmodem_rx(&rx->modem, pcm.data() + i, m, tus);
         tus += m * 125u;
+    }
+    if (wav) {
+        FILE *f = fopen(wav, "wb");
+        uint32_t n = (uint32_t)audio.size(), db = n * 2u, r = 8000u, br = 16000u, c36 = 36u + db, c16 = 16u;
+        uint16_t pcmf = 1u, ch = 1u, ba = 2u, bps = 16u;
+        fwrite("RIFF", 1, 4, f); fwrite(&c36, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f);
+        fwrite(&c16, 4, 1, f); fwrite(&pcmf, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&r, 4, 1, f);
+        fwrite(&br, 4, 1, f); fwrite(&ba, 2, 1, f); fwrite(&bps, 2, 1, f);
+        fwrite("data", 1, 4, f); fwrite(&db, 4, 1, f); fwrite(audio.data(), 2, n, f); fclose(f);
+        delete rx->dec;
     }
     printf("D-Star: encabezados %d, tramas de voz %d (FEC OK %d)\n", rx->header, rx->voice, rx->voiceFecOk);
     delete rx;

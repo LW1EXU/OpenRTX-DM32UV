@@ -333,8 +333,11 @@ struct OpMode_DSTAR::Impl {
     }
 
     /* Post-filter for decoded MBE audio: zero-phase 3-tap presence filter
-     * [-1, 10, -1]/8 (0 dB at DC, +1.9 dB @ 2 kHz, +3.1 dB @ 3 kHz) + +2 dB
-     * soft-limited makeup gain. (The previous [1, 6, 1]/8 low-pass, -4.8 dB
+     * [-1, 10, -1]/8 (0 dB at DC, +1.9 dB @ 2 kHz, +3.1 dB @ 3 kHz) + +6 dB
+     * soft-limited makeup gain (the decoder runs with 9 dB of headroom,
+     * ambe2400.c RX_HEADROOM, so voice peaks are soft-limited here instead of
+     * hard-clipped at 32767 inside the synthesis: 0.1-0.6 % of the samples of
+     * real captures clipped before). (The previous [1, 6, 1]/8 low-pass, -4.8 dB
      * @ 3 kHz, made RX sound muffled.) */
     static void postFilter(Impl *im, int16_t *dst)
     {
@@ -344,7 +347,7 @@ struct OpMode_DSTAR::Impl {
             int16_t nxt = ((i + 1u) < DSTAR_PCM_SAMPLES) ? dst[i + 1u] : cur;
             int32_t flt = ((int32_t)cur * 10 - (int32_t)prev - (int32_t)nxt + 4) >> 3;
             prev = cur;
-            dst[i] = softLimit16((flt * 5) >> 2);
+            dst[i] = softLimit16(flt * 2);
         }
         im->rxPrevSample = prev;
     }
@@ -448,6 +451,8 @@ struct OpMode_DSTAR::Impl {
                     postFilter(im, dst);
                 } else if (good) {
                     dstar_ambe_decode(&im->codec, bits, dst);
+                    for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i)
+                        dst[i] = softLimit16((int32_t)dst[i] * 2);
                 } else {
                     memset(dst, 0, DSTAR_PCM_SAMPLES * sizeof(int16_t));
                 }

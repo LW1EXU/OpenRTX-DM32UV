@@ -107,3 +107,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** hrc7000_dm32.cpp/.h, afcap_diag.cpp/.h, Demodulator_HRC7000.cpp, OpMode_DSTAR.cpp, OpMode_FM.cpp, DM-32UV/CMakeLists.txt, meson.build, tests/bench/banco_digital.cpp, tools/banco-digital/correr.sh, tools/banco-aprs/captura-af.py
 - **Verificación:** Catch2 13/13, C-SKY OK (normal 305240 B, diag 306496 B), QEMU 4/4 ambas, heap 86968 B; campo diag v3
 - **Siguiente paso:** Flashear diag v4 (sha 45210203) y verificar descartes=0 en RX D-Star y sonido sin 'tupper'
+
+## PASO #013 | 2026-12-13 16:29:00 -0300 | v5-diag5 | CODE — RX D-Star: cola anti-jitter + sin recorte; APRS TX por FM-RAM a 3 kHz (A/B con DDS)
+
+- **Contexto:** `repo:main@347696a (3 modificados)` | Binario: `309632 B (sha256:8a4616d04d0b)`
+- **Detalle:** (1) RX D-Star: el audio se decodificaba directo al doble buffer de 2x20 ms del parlante y bloqueaba el hilo de RX; con bloques AF de 32 ms una trama tardia hacia que el anillo repitiera 20 ms viejos (entrecortado/robotico). Ahora onVoice solo encola (16 tramas, cota de retraso 8) y un hilo reproductor (4 KB, prio HIGH) arranca con 3 tramas (60 ms > jitter max 32 ms) y oculta faltantes con repeticion MBE (max 80 ms). (2) Capturas reales decodificadas a WAV: el sintetizador recortaba duro en 32767 (0.1-0.6% de muestras); RX_HEADROOM 0.5->1.5 (9 dB) + makeup x2 con limitador suave en OpMode_DSTAR: 0% recorte, nivel -1 dB. (3) APRS TX: nuevo motor FM-RAM (AFSK por software, fase continua, seno interpolado, +/-3.0 kHz, FD6818 en modo DMR; el zumbido de v2 era el FD6818 en modo FM). Banco banco_tx.c: la desviacion domina (1.5 kHz necesita ~5 dB mas que 3 kHz; pre-enfasis empeora). Menu APRS -> TX Engine FM-RAM/DDS (bit aprs_tx_engine en lugar de _dm32_res, sin cambio de tamano). (4) QEMU: test de perilla intermitente (perilla analogica segun usuario, no es bug del firmware).
+- **Archivos:** OpMode_DSTAR.cpp, ambe2400.c, radio_DM32UV.cpp, rtx.cpp, aprs.c/.h, settings.h, ui.c, ui_menu.c, ui_default.h, tests/bench/banco_digital.cpp, tools/banco-aprs/banco_tx.c
+- **Verificación:** Catch2 13/13, C-SKY OK (normal 309632 B, diag 310912 B), QEMU pendiente final
+- **Siguiente paso:** Flashear (con confirmacion) y probar: RX D-Star con otro equipo; APRS TX FM-RAM vs DDS decodificado por el otro equipo

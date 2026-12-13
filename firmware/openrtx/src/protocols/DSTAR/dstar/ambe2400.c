@@ -14,7 +14,7 @@
 #define VOICE_GAIN 5751 // log2 7 in Q11, model amplitudes to PCM
 #define PREDICT 21299   // 0.65 in Q15
 #define Q11 2048
-#define RX_HEADROOM (Q11 / 2)
+#define RX_HEADROOM ((Q11 * 3) / 2) /* 9 dB: no hard clip in the synthesis; OpMode_DSTAR adds +6 dB soft-limited */
 
 static const uint8_t positions[9][9] = {
 	{0,1,2,3,4,5,48},
