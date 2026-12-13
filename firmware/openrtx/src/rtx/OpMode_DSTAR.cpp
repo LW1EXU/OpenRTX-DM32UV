@@ -366,7 +366,11 @@ struct OpMode_DSTAR::Impl {
             if ((n >= RX_PREBUF) || ((n > 0u) && !im->rxCallOpen))
                 break;
             struct timespec ts;
-            clock_gettime(CLOCK_REALTIME, &ts);
+#if defined(_MIOSIX)
+            clock_gettime(CLOCK_MONOTONIC, &ts);  /* Miosix condvars: monotonic */
+#else
+            clock_gettime(CLOCK_REALTIME, &ts);   /* POSIX default clock */
+#endif
             ts.tv_nsec += 100000000L;   /* 100 ms: bounded wait */
             if (ts.tv_nsec >= 1000000000L) {
                 ts.tv_sec += 1;
