@@ -20,8 +20,11 @@
 #include "interfaces/platform.h"
 #include "interfaces/radio.h"
 #include "core/state.h"
+#include "core/threads.h"
 #include <cstdlib>
 #include <cstring>
+#include <pthread.h>
+#include <time.h>
 
 #ifdef PLATFORM_DM32UV
 #include "drivers/baseband/hrc7000_dm32.h"
@@ -42,6 +45,19 @@ namespace
 constexpr size_t DSTAR_PCM_SAMPLES = 160u;
 constexpr size_t DSTAR_DMA_SAMPLES = DSTAR_PCM_SAMPLES * 2u;
 constexpr long long DSTAR_CALL_TIMEOUT_MS = 400;
+
+/* RX playout (jitter buffer). AF samples arrive in 32 ms blocks, so voice
+ * frames reach onVoice() in bursts of 1-2 while the speaker drains one every
+ * 20 ms. The old code decoded straight into the speaker's 2 x 20 ms ring and
+ * blocked the RX thread on it: a late frame made the ring replay 20 ms of stale
+ * audio (choppy/robotic RX) and the blocked thread lost AF samples. Now the RX
+ * thread only queues frames; a player thread starts after RX_PREBUF frames
+ * (60 ms) and conceals a missing frame with MBE repetition instead. */
+constexpr unsigned RX_Q_SIZE = 16u;        /* power of two */
+constexpr unsigned RX_PREBUF = 3u;         /* frames before playback starts */
+constexpr unsigned RX_Q_MAX_LAG = 8u;      /* above this, drop the oldest */
+constexpr unsigned RX_MAX_CONCEAL = 4u;    /* 80 ms of concealment, then close */
+constexpr size_t PLAYER_STACK = 4096u;
 
 static const uint8_t dstarSilenceFrame[DSTAR_VOICE_BYTES] = {
     0x9eu, 0x8du, 0x32u, 0x88u, 0x26u, 0x1au, 0x3fu, 0x61u, 0xe8u
@@ -196,6 +212,26 @@ struct OpMode_DSTAR::Impl {
     /* MBE RX post-filter continuity sample */
     int16_t rxPrevSample;
 
+    /* RX playout queue: 49 AMBE bits packed LSB-first + FEC flag */
+    struct RxFrame {
+        uint64_t bits;
+        bool ok;
+    };
+    RxFrame rxQ[RX_Q_SIZE];
+    unsigned rxQHead;              /* write index (monotonic) */
+    unsigned rxQTail;              /* read index (monotonic) */
+    volatile bool rxCallOpen;      /* between onCallStart and onCallEnd */
+    volatile bool rxCodecReset;    /* player resets the decoder before use */
+    volatile bool playerStop;
+    bool playerJoinable;
+    pthread_t player;
+    pthread_mutex_t qMtx;
+    pthread_cond_t qCond;
+    /* statistics (diagnostics) */
+    volatile uint32_t statFrames;
+    volatile uint32_t statConceal;
+    volatile uint32_t statDropped;
+
     static inline int16_t softLimit16(int32_t s)
     {
         constexpr int32_t KNEE = 24000;
@@ -232,8 +268,11 @@ struct OpMode_DSTAR::Impl {
 #ifdef PLATFORM_DM32UV
         afcap_arm('D', 1500u);
 #endif
-        dstar_ambe_reset(&im->codec);
-        im->rxPrevSample = 0;
+        pthread_mutex_lock(&im->qMtx);
+        im->rxQTail = im->rxQHead;
+        im->rxCodecReset = true;
+        im->rxCallOpen = true;
+        pthread_mutex_unlock(&im->qMtx);
         im->lastVoiceMs = getTick();
         im->owner->callActive = true;
         if (im->curStatus != nullptr) {
@@ -270,63 +309,207 @@ struct OpMode_DSTAR::Impl {
         self->callActive = true;
 
         uint8_t ambeBits[DSTAR_AMBE_BITS];
-        bool ok = dstar_ambe_wire_decode(frame, ambeBits);
+        RxFrame f;
+        f.ok = dstar_ambe_wire_decode(frame, ambeBits);
+        f.bits = 0u;
+        for (unsigned i = 0; i < DSTAR_AMBE_BITS; ++i)
+            f.bits |= static_cast<uint64_t>(ambeBits[i] & 1u) << i;
 
-        uint8_t pthSts = audioPath_getStatus(self->rxAudioPath);
-        if (pthSts == PATH_CLOSED) {
-            self->rxAudioPath = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_RX);
-            pthSts = audioPath_getStatus(self->rxAudioPath);
+        pthread_mutex_lock(&im->qMtx);
+        if (!im->rxCallOpen) {          /* voice without a header (late entry) */
+            im->rxCallOpen = true;
+            im->rxCodecReset = true;
         }
-        if (pthSts != PATH_OPEN)
-            return;
-
-        if (self->rxStream < 0) {
-            memset(im->rxBuf, 0, sizeof(im->rxBuf));
-            self->rxStream = audioStream_start(
-                self->rxAudioPath, im->rxBuf, DSTAR_DMA_SAMPLES, 8000u,
-                static_cast<uint8_t>(STREAM_OUTPUT) | static_cast<uint8_t>(BUF_CIRC_DOUBLE));
-            if (self->rxStream < 0)
-                return;
-            outputStream_sync(self->rxStream, false);
+        if ((im->rxQHead - im->rxQTail) >= RX_Q_MAX_LAG) {
+            im->rxQTail++;              /* latency bound: drop the oldest */
+            im->statDropped = im->statDropped + 1u;
         }
+        im->rxQ[im->rxQHead & (RX_Q_SIZE - 1u)] = f;
+        im->rxQHead++;
+        pthread_cond_signal(&im->qCond);
+        pthread_mutex_unlock(&im->qMtx);
 
-        stream_sample_t *dst = outputStream_getIdleBuffer(self->rxStream);
-        if (dst == nullptr)
-            return;
+        startPlayer(im);
+    }
 
-        bool optOn = (im->curStatus == nullptr) || im->curStatus->dstarAgc;
-        if (optOn) {
-            /* Use MBE's native Packet Loss Concealment (bits == NULL on FEC failure)
-             * instead of hard silence clicks, then a zero-phase 3-tap presence
-             * filter [-1, 10, -1]/8 (0 dB at DC, +1.9 dB @ 2 kHz, +3.1 dB @ 3 kHz)
-             * + +2 dB soft-limited makeup gain. The previous [1, 6, 1]/8 low-pass
-             * (-2.5 dB @ 2 kHz, -4.8 dB @ 3 kHz) made RX sound muffled (field
-             * report 2026-12-13: "como dentro de un tupper"). */
-            dstar_ambe_decode(&im->codec, ok ? ambeBits : nullptr, dst);
-            int16_t prev = im->rxPrevSample;
-            for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
-                int16_t cur = dst[i];
-                int16_t nxt = ((i + 1u) < DSTAR_PCM_SAMPLES) ? dst[i + 1u] : cur;
-                int32_t flt = ((int32_t)cur * 10 - (int32_t)prev - (int32_t)nxt + 4) >> 3;
-                prev = cur;
-                dst[i] = softLimit16((flt * 5) >> 2);
+    /* Post-filter for decoded MBE audio: zero-phase 3-tap presence filter
+     * [-1, 10, -1]/8 (0 dB at DC, +1.9 dB @ 2 kHz, +3.1 dB @ 3 kHz) + +2 dB
+     * soft-limited makeup gain. (The previous [1, 6, 1]/8 low-pass, -4.8 dB
+     * @ 3 kHz, made RX sound muffled.) */
+    static void postFilter(Impl *im, int16_t *dst)
+    {
+        int16_t prev = im->rxPrevSample;
+        for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
+            int16_t cur = dst[i];
+            int16_t nxt = ((i + 1u) < DSTAR_PCM_SAMPLES) ? dst[i + 1u] : cur;
+            int32_t flt = ((int32_t)cur * 10 - (int32_t)prev - (int32_t)nxt + 4) >> 3;
+            prev = cur;
+            dst[i] = softLimit16((flt * 5) >> 2);
+        }
+        im->rxPrevSample = prev;
+    }
+
+    /* Wait for playable data: RX_PREBUF frames, or any frame once the call
+     * ended (short tail). Returns false when asked to stop. */
+    static bool waitForData(Impl *im)
+    {
+        pthread_mutex_lock(&im->qMtx);
+        for (;;) {
+            unsigned n = im->rxQHead - im->rxQTail;
+            if (im->playerStop) {
+                pthread_mutex_unlock(&im->qMtx);
+                return false;
             }
-            im->rxPrevSample = prev;
-        } else {
-            if (ok)
-                dstar_ambe_decode(&im->codec, ambeBits, dst);
-            else
-                memset(dst, 0, DSTAR_PCM_SAMPLES * sizeof(int16_t));
+            if ((n >= RX_PREBUF) || ((n > 0u) && !im->rxCallOpen))
+                break;
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_nsec += 100000000L;   /* 100 ms: bounded wait */
+            if (ts.tv_nsec >= 1000000000L) {
+                ts.tv_sec += 1;
+                ts.tv_nsec -= 1000000000L;
+            }
+            pthread_cond_timedwait(&im->qCond, &im->qMtx, &ts);
         }
+        pthread_mutex_unlock(&im->qMtx);
+        return true;
+    }
 
-        outputStream_sync(self->rxStream, true);
+    static void *playerMain(void *arg)
+    {
+        auto *im = static_cast<Impl *>(arg);
+        OpMode_DSTAR *self = im->owner;
+
+        while (waitForData(im)) {
+            pathId path = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_RX);
+            if (audioPath_getStatus(path) != PATH_OPEN) {
+                /* Speaker busy with something of higher priority: discard */
+                audioPath_release(path);
+                pthread_mutex_lock(&im->qMtx);
+                im->rxQTail = im->rxQHead;
+                pthread_mutex_unlock(&im->qMtx);
+                continue;
+            }
+            memset(im->rxBuf, 0, sizeof(im->rxBuf));
+            streamId sid = audioStream_start(path, im->rxBuf, DSTAR_DMA_SAMPLES, 8000u,
+                static_cast<uint8_t>(STREAM_OUTPUT) | static_cast<uint8_t>(BUF_CIRC_DOUBLE));
+            if (sid < 0) {
+                audioPath_release(path);
+                continue;
+            }
+            outputStream_sync(sid, false);
+
+            unsigned conceal = 0u;
+            while (!im->playerStop) {
+                if (audioPath_getStatus(path) != PATH_OPEN)
+                    break;
+                RxFrame f;
+                bool have = false;
+                bool reset = false;
+                bool open;
+                pthread_mutex_lock(&im->qMtx);
+                if (im->rxQHead != im->rxQTail) {
+                    f = im->rxQ[im->rxQTail & (RX_Q_SIZE - 1u)];
+                    im->rxQTail++;
+                    have = true;
+                }
+                reset = im->rxCodecReset;
+                im->rxCodecReset = false;
+                open = im->rxCallOpen;
+                pthread_mutex_unlock(&im->qMtx);
+
+                if (reset) {
+                    dstar_ambe_reset(&im->codec);
+                    im->rxPrevSample = 0;
+                }
+                if (!have && (!open || (conceal >= RX_MAX_CONCEAL)))
+                    break;
+
+                stream_sample_t *dst = outputStream_getIdleBuffer(sid);
+                if (dst == nullptr)
+                    break;
+
+                bool optOn = (im->curStatus == nullptr) || im->curStatus->dstarAgc;
+                uint8_t bits[DSTAR_AMBE_BITS];
+                if (have) {
+                    for (unsigned i = 0; i < DSTAR_AMBE_BITS; ++i)
+                        bits[i] = static_cast<uint8_t>((f.bits >> i) & 1u);
+                    conceal = 0u;
+                    im->statFrames = im->statFrames + 1u;
+                } else {
+                    conceal++;
+                    im->statConceal = im->statConceal + 1u;
+                }
+                bool good = have && f.ok;
+                if (optOn) {
+                    /* MBE's own concealment (repeat, then mute) for FEC
+                     * failures and late frames */
+                    dstar_ambe_decode(&im->codec, good ? bits : nullptr, dst);
+                    postFilter(im, dst);
+                } else if (good) {
+                    dstar_ambe_decode(&im->codec, bits, dst);
+                } else {
+                    memset(dst, 0, DSTAR_PCM_SAMPLES * sizeof(int16_t));
+                }
+                if (!outputStream_sync(sid, true))
+                    break;
+            }
+
+            /* One silent half so the ring does not loop the last frame, then a
+             * graceful stop and release of the speaker. */
+            stream_sample_t *dst = outputStream_getIdleBuffer(sid);
+            if (dst != nullptr) {
+                memset(dst, 0, DSTAR_PCM_SAMPLES * sizeof(int16_t));
+                outputStream_sync(sid, true);
+            }
+            audioStream_stop(sid);
+            audioPath_release(path);
+            (void)self;
+        }
+        return nullptr;
+    }
+
+    static void startPlayer(Impl *im)
+    {
+        if (im->playerJoinable)
+            return;
+        im->playerStop = false;
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+#if defined(_MIOSIX)
+        pthread_attr_setstacksize(&attr, PLAYER_STACK);
+        struct sched_param param;
+        param.sched_priority = THREAD_PRIO_HIGH;
+        pthread_attr_setschedparam(&attr, &param);
+#endif
+        if (pthread_create(&im->player, &attr, playerMain, im) == 0)
+            im->playerJoinable = true;
+        pthread_attr_destroy(&attr);
+    }
+
+    static void stopPlayer(Impl *im)
+    {
+        if (!im->playerJoinable)
+            return;
+        pthread_mutex_lock(&im->qMtx);
+        im->playerStop = true;
+        im->rxCallOpen = false;
+        pthread_cond_broadcast(&im->qCond);
+        pthread_mutex_unlock(&im->qMtx);
+        pthread_join(im->player, nullptr);
+        im->playerJoinable = false;
+        im->rxQTail = im->rxQHead;
     }
 
     static void onCallEnd(void *ctx)
     {
         auto *im = static_cast<Impl *>(ctx);
         im->owner->callActive = false;
-        im->owner->stopRxAudio();
+        /* The player plays out what is queued and then releases the speaker */
+        pthread_mutex_lock(&im->qMtx);
+        im->rxCallOpen = false;
+        pthread_cond_signal(&im->qCond);
+        pthread_mutex_unlock(&im->qMtx);
         if (im->curStatus != nullptr)
             im->curStatus->dstarOk = false;
     }
@@ -362,6 +545,8 @@ OpMode_DSTAR::~OpMode_DSTAR()
 
 void OpMode_DSTAR::stopRxAudio()
 {
+    if (impl != nullptr)
+        Impl::stopPlayer(impl);
     if (rxStream >= 0) {
         audioStream_terminate(rxStream);
         rxStream = -1;
@@ -384,6 +569,12 @@ void OpMode_DSTAR::enable()
 {
     if (impl == nullptr) {
         impl = static_cast<Impl *>(calloc(1, sizeof(Impl)));
+        if (impl != nullptr) {
+            pthread_mutex_init(&impl->qMtx, nullptr);
+            pthread_cond_init(&impl->qCond, nullptr);
+        }
+    } else {
+        Impl::stopPlayer(impl);
     }
     if (impl != nullptr) {
         impl->owner = this;
@@ -401,6 +592,9 @@ void OpMode_DSTAR::enable()
         dstar_ambe_reset(&impl->codec);
         impl->sampleTimeUs = 0;
         impl->lastVoiceMs = 0;
+        impl->playerStop = false;
+        impl->rxCallOpen = false;
+        impl->rxQHead = impl->rxQTail = 0u;
     }
 
     dsp_resetState(micDcBlock);
@@ -427,6 +621,8 @@ void OpMode_DSTAR::disable()
     radio_disableRtx();
 
     if (impl != nullptr) {
+        pthread_cond_destroy(&impl->qCond);
+        pthread_mutex_destroy(&impl->qMtx);
         free(impl);
         impl = nullptr;
     }
