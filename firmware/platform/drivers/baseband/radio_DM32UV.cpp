@@ -359,6 +359,12 @@ extern "C" void radio_dm32uv_rxSleep(bool sleep)
 /* Dedicated APRS Bell 202 AFSK TX using FD6818 hardware Tone1 DDS (0x70/0x71).
  * Mutes mic ADC inside FD6818 (0x30 = 0xC3FA) and keys exact 1200/2200 Hz tones
  * timed on the 64-bit Miosix nanosecond clock for zero hum and exact 1200 baud. */
+/* Nivel del tono DDS (0-127) para APRS. Banco 2026-12-13 contra un DM-32UV
+ * con OpenDMR (filtro angosto): 20-45 decodifica 12/12; 55 y 90 nada; el 66
+ * anterior ~3/20 (demasiada desviación). 32 queda en el centro de la ventana;
+ * un receptor ancho los oye bien a todos. */
+#define APRS_DDS_GAIN 32u
+
 /* Estadísticas de la última transmisión (banco APRS) */
 typedef struct {
     uint32_t bitsSent;      /* bits transmitidos */
@@ -474,7 +480,7 @@ extern "C" bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw,
                                         const uint8_t *nrziBits, size_t nbits)
 {
     return radio_dm32uv_aprsTxBitsEx(hz, powerMw, carrierMs, nrziBits, nbits,
-                                     66u, 66u, NULL);
+                                     APRS_DDS_GAIN, APRS_DDS_GAIN, NULL);
 }
 
 /* --- OpenRTX radio.h API --- */
