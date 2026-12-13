@@ -1,8 +1,8 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
 **Última actualización:** 2026-12-13  
-**Versión flasheada en el handy:** **v4** (`openrtx_dm32uv.bin`, `305 120 B`, `SHA-256: 4b3f37cbed70aa10...`, `75/75` sectores verificados)  
-**Plan ejecutado:** [`docs/PLAN_V4.md`](PLAN_V4.md) (Bloque A + Bloque B + C1 AM Banda Aérea completados y flasheados; C2 RDA5807M WFM pendiente para v5)
+**Versión flasheada en el handy:** **v0.3.1** (`87d7a8cf…`, 76/76 sectores verificados) — referencia actual, ver [`VERSIONES.md`](VERSIONES.md)
+**Trabajo en curso:** banco por cable para D-Star (RX y TX), después M17.
 
 ---
 
@@ -29,7 +29,7 @@
 | TOT + BCL + Key/Roger/Alert Beep | **LISTO EN v4 (QEMU OK, falta campo)** | TOT (`Off/30/60/120/180/300 s`, default `180 s`) y BCL en FM/M17/D-Star con banner rojo + tono de alerta 600 Hz; Key Beep y Roger Beep por FIFO de 16 muestras. |
 | D-Star RX / TX (AMBE-2400 MBE punto fijo) + Reflectores | **OK (Hardware)** | AGC TX Q8 + PLC RX + `RPT1`/`RPT2` col. 8 + `DSTAR_FLAG_REPEATER` + preámbulo 120 ms. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Motores `FM-RAM` y `HW 4FSK`, polaridad TX/RX independiente, `bw_fm_25k`, soft Viterbi `uint32_t`. |
-| APRS TX (FD6818 Tone1 DDS `0x70`/`0x71`, `0x30=0xC3FA`) | **LISTO EN v4 (hasta 1000 ms)** | Sin zumbido, 1200 baud exactos, `TX Delay` ampliado de `0..500 ms` a **`0..1000 ms`** (`nrziBuf[640]`, 5120 bits), SmartBeaconing automático en `threads.c`. |
+| APRS TX (FD6818 Tone1 DDS `0x70`/`0x71`, `0x30=0xC3FA`) | **OK en campo (v0.3.1: nivel DDS 32; con 66 OpenDMR decodificaba ~3/20)** | Sin zumbido, 1200 baud exactos, `TX Delay` ampliado de `0..500 ms` a **`0..1000 ms`** (`nrziBuf[640]`, 5120 bits), SmartBeaconing automático en `threads.c`. |
 | **APRS RX (Decodificador Bell 202 en FM)** | **CORREGIDO EN v4 (falta prueba en campo)** | En FM con APRS activo, FD6818 pasa a `FD6818_MODE_DMR` (ruta I/Q probada de M17/D-Star) → `HR_C7000 RF_ADC` → `MODEM_FM_RX_AUDIO` plano 8 kHz (`FM_BANDWIDTH=0x00`), audio parlante por DAC interno (`SPK_SOURCE=0`, `AUDIO_CONTROL_FM_PLAY`), `rxSleep` bloqueado durante APRS, nivel en vivo `L:<afLvl>` en `Menu → APRS`. |
 | GPS (`ATGM336H`, UART1, `PTB12` active-low) | **LISTO EN v4 (Maidenhead + SmartBeacon)** | Lee NMEA, fija RTC, muestra **Grid Maidenhead 6 caracteres** (`GF05tj`) en `Menu → GPS` y dispara SmartBeaconing APRS. |
 | AM Banda Aérea (108–136 MHz, RX-only) | **LISTO EN v4 (QEMU OK, falta campo)** | `CONFIG_AM_RX=1` activo en `fd6818` (AGC 42 pasos, `FD6818_BW_AM=0x0048`), `vhf_minFreq=108`, badge `AM AIR [RX]`, `Settings → Radio → AM Airband` (`Auto/FM/AM`), TX bloqueado por hardware fuera de bandas de aficionado. |

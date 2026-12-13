@@ -8,7 +8,7 @@ Este archivo es el **punto de entrada obligatorio** para cualquier modelo de IA 
 
 1. Leé primero [`docs/ESTADO_ACTUAL.md`](docs/ESTADO_ACTUAL.md) — foto exacta del sistema, mapa de archivos, estado verificado en hardware real vs QEMU, presupuesto de RAM/Flash/EEPROM y bugs activos.
 2. Leé las últimas entradas de [`docs/BITACORA.md`](docs/BITACORA.md) — historial cronológico paso a paso de cada cambio, compilación, prueba y flasheo.
-3. Si existe un plan aprobado en curso, revisá [`docs/PLAN_V4.md`](docs/PLAN_V4.md) (o el `PLAN_*.md` más reciente) y [`docs/hardware.md`](docs/hardware.md).
+3. Leé [`docs/VERSIONES.md`](docs/VERSIONES.md) (versión de referencia y reglas: un cambio por grabación sobre v0.3.1) y [`docs/hardware.md`](docs/hardware.md).
 
 ---
 
