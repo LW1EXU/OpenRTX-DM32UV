@@ -120,13 +120,7 @@ static struct {
 
 /* Polyphase Gaussian pulses for D-Star GMSK (DM32-nxdn-p25):
  * 3/5 symbol advance per 8 kHz sample (4800 sym/s). */
-static const int16_t gmsk_pulse_bt45[5][8] = {
-    { 0, 0, 460, 5012, 9358, 1373, 17, 0 },
-    { 0, 3, 831, 7277, 7277, 831, 3, 0 },
-    { 0, 17, 1373, 9358, 5012, 460, 0, 0 },
-    { 0, 72, 2160, 10482, 3295, 212, 0, 0 },
-    { 0, 212, 3295, 10482, 2160, 72, 0, 0 },
-};
+/* gmsk_pulse_bt45 quitada: ver gmsk_pulse_bt50 */
 
 static const int16_t gmsk_pulse_bt50[5][8] = {
     { 0, 1, 8191, 8191, 1, 0, 0, 0 },
@@ -240,7 +234,9 @@ static void fmtxFillHalfIsr(uint8_t half)
     const int16_t (*pulse)[8] =
         (fmtx.mode == FMTX_MODE_M17)
             ? m17_rrc_pulse
-            : (fmtx.rfB ? gmsk_pulse_bt50 : gmsk_pulse_bt45);
+            : gmsk_pulse_bt50; /* RF-A y RF-B. La bt45 (RF-A) tenía BT efectivo
+                                * ~0.3: ojo 29 % contra 83 %; el ID-51 decodificaba
+                                * la voz pero no la cabecera (campo 2026-12-13). */
 
     for (unsigned i = 0; i < FMTX_HALF; i++) {
         unsigned phase = fmtx.phase;
