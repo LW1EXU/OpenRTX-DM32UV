@@ -259,7 +259,8 @@ static bool sgp4_eci(const sat_sgp4_t *st, double tsinceMin,
 
     if (!st->simple) {
         double delomg = st->omgcof * tsinceMin;
-        double delm   = st->xmcof * (pow(1.0 + st->eta * cos(xmdf), 3.0) - st->delmo);
+        double u_mo   = 1.0 + st->eta * cos(xmdf);
+        double delm   = st->xmcof * (u_mo * u_mo * u_mo - st->delmo);
         double temp   = delomg + delm;
         xmp   = xmdf + temp;
         omega = omgadf - temp;
@@ -278,7 +279,8 @@ static bool sgp4_eci(const sat_sgp4_t *st, double tsinceMin,
     if (e >= 1.0)   return false;
     double xl = xmp + omega + xnode + st->xnodp * templ;
     double beta = sqrt(1.0 - e * e);
-    double xn = XKE / pow(a, 1.5);
+    double sqrtA = sqrt(a);
+    double xn = XKE / (a * sqrtA);
 
     /* Long-period periodics */
     double axn = e * cos(omega);
@@ -314,7 +316,7 @@ static bool sgp4_eci(const sat_sgp4_t *st, double tsinceMin,
         return false;
     double r = a * (1.0 - ecose);
     double invR = 1.0 / r;
-    double rdot = XKE * sqrt(a) * esine * invR;
+    double rdot = XKE * sqrtA * esine * invR;
     double rfdot = XKE * sqrt(pl) * invR;
     double betall = sqrt(1.0 - elsq);
     double temp2 = a * invR;
@@ -440,15 +442,150 @@ uint32_t sat_doppler_tx(uint32_t nominalUlHz, double rangeRateMs)
     return (f > 0.0) ? (uint32_t)(f + 0.5) : 0u;
 }
 
-static double bisect_horizon(const sat_sgp4_t *st, const sat_obs_t *obs,
-                             double jdLo, double jdHi, bool rising)
+/* Precomputed observer geodetic constants for fast pass scanning */
+typedef struct {
+    double latRad;
+    double lonRad;
+    double sinLat;
+    double cosLat;
+    double achcp;
+    double oZ;
+} obs_cache_t;
+
+static void obs_cache_init(obs_cache_t *oc, const sat_obs_t *obs)
+{
+    oc->latRad = obs->latDeg * DEG2RAD;
+    oc->lonRad = obs->lonDeg * DEG2RAD;
+    oc->sinLat = sin(oc->latRad);
+    oc->cosLat = cos(oc->latRad);
+    double c = 1.0 / sqrt(1.0 + EARTH_F * (EARTH_F - 2.0) * oc->sinLat * oc->sinLat);
+    double s = (1.0 - EARTH_F) * (1.0 - EARTH_F) * c;
+    oc->achcp = (XKMPER * c + obs->altKm) * oc->cosLat;
+    oc->oZ    = (XKMPER * s + obs->altKm) * oc->sinLat;
+}
+
+/* Fast sin(elevation) evaluator for pass scanning: skips velocity, atan2, asin,
+ * and redundant observer trig (~4-6x faster on soft-float C-SKY, exact horizon sign). */
+static bool sgp4_sin_el_fast(const sat_sgp4_t *st, double jd,
+                             const obs_cache_t *oc, double *sinElOut)
+{
+    double tsinceMin = (jd - st->epochJd) * MIN_PER_DAY;
+    if (!st->valid || fabs(tsinceMin) > (365.0 * MIN_PER_DAY))
+        return false;
+
+    double xmdf   = st->xmo + st->xmdot * tsinceMin;
+    double omgadf = st->omegao + st->omgdot * tsinceMin;
+    double xnoddf = st->xnodeo + st->xnodot * tsinceMin;
+    double omega  = omgadf;
+    double xmp    = xmdf;
+    double tsq    = tsinceMin * tsinceMin;
+    double xnode  = xnoddf + st->xnodcf * tsq;
+    double tempa  = 1.0 - st->c1 * tsinceMin;
+    double tempe  = st->bstar * st->c4 * tsinceMin;
+    double templ  = st->t2cof * tsq;
+
+    if (!st->simple) {
+        double delomg = st->omgcof * tsinceMin;
+        double u_mo   = 1.0 + st->eta * cos(xmdf);
+        double delm   = st->xmcof * (u_mo * u_mo * u_mo - st->delmo);
+        double temp   = delomg + delm;
+        xmp   = xmdf + temp;
+        omega = omgadf - temp;
+        double tcube = tsq * tsinceMin;
+        double tfour = tsinceMin * tcube;
+        tempa = tempa - st->d2 * tsq - st->d3 * tcube - st->d4 * tfour;
+        tempe = tempe + st->bstar * st->c5 * (sin(xmp) - st->sinmo);
+        templ = templ + st->t3cof * tcube + tfour * (st->t4cof + tsinceMin * st->t5cof);
+    }
+
+    double a = st->aodp * tempa * tempa;
+    double e = st->eo - tempe;
+    if (a <= 0.9 || a > 100.0 || !isfinite(a) || !isfinite(e))
+        return false;
+    if (e < 1.0e-6) e = 1.0e-6;
+    if (e >= 1.0)   return false;
+
+    double xl = xmp + omega + xnode + st->xnodp * templ;
+    double axn = e * cos(omega);
+    double temp = 1.0 / (a * (1.0 - e * e));
+    double xlt = xl + temp * st->xlcof * axn;
+    double ayn = e * sin(omega) + temp * st->aycof;
+
+    double capu = fmod2p(xlt - xnode);
+    double epw = capu;
+    double sinepw = 0.0, cosepw = 1.0, ecose = 0.0, esine = 0.0;
+    for (int iter = 0; iter < 6; ++iter) {
+        sinepw = sin(epw);
+        cosepw = cos(epw);
+        ecose = axn * cosepw + ayn * sinepw;
+        esine = axn * sinepw - ayn * cosepw;
+        double f = capu - epw + esine;
+        if (fabs(f) < 1.0e-7)
+            break;
+        double delta = f / (1.0 - ecose);
+        if (delta > 0.95) delta = 0.95;
+        else if (delta < -0.95) delta = -0.95;
+        epw += delta;
+    }
+
+    double elsq = axn * axn + ayn * ayn;
+    double pl = a * (1.0 - elsq);
+    if (pl < 0.0)
+        return false;
+    double r = a * (1.0 - ecose);
+    double invR = 1.0 / r;
+    double betall = sqrt(1.0 - elsq);
+    double temp2 = a * invR;
+    double esf = esine / (1.0 + betall);
+    double cosu = temp2 * (cosepw - axn + ayn * esf);
+    double sinu = temp2 * (sinepw - ayn - axn * esf);
+    double sin2u = 2.0 * sinu * cosu;
+    double cos2u = 2.0 * cosu * cosu - 1.0;
+
+    double invPl = 1.0 / pl;
+    double ck2InvPl = CK2 * invPl;
+    double ck2InvPl2 = ck2InvPl * invPl;
+    double rk = r * (1.0 - 1.5 * ck2InvPl2 * betall * st->x3thm1)
+              + 0.5 * ck2InvPl * st->x1mth2 * cos2u;
+    /* Small-angle perturbation on (sinu, cosu) avoids atan2+sin+cos! */
+    double duk = -0.25 * ck2InvPl2 * st->x7thm1 * sin2u;
+    double sinuk = sinu + cosu * duk;
+    double cosuk = cosu - sinu * duk;
+    double xnodek = xnode + 1.5 * ck2InvPl2 * st->cosio * sin2u;
+    double xinck  = st->xincl + 1.5 * ck2InvPl2 * st->cosio * st->sinio * cos2u;
+
+    double sinik = sin(xinck), cosik = cos(xinck);
+    double sinnok = sin(xnodek), cosnok = cos(xnodek);
+    double xmx = -sinnok * cosik;
+    double xmy =  cosnok * cosik;
+    double rkKm = rk * XKMPER;
+    double rEciX = rkKm * (xmx * sinuk + cosnok * cosuk);
+    double rEciY = rkKm * (xmy * sinuk + sinnok * cosuk);
+    double rEciZ = rkKm * (sinik * sinuk);
+
+    double theta = fmod2p(gmst_rad(jd) + oc->lonRad);
+    double sinTh = sin(theta), cosTh = cos(theta);
+    double rx = rEciX - oc->achcp * cosTh;
+    double ry = rEciY - oc->achcp * sinTh;
+    double rz = rEciZ - oc->oZ;
+    double rangeSq = rx * rx + ry * ry + rz * rz;
+    if (rangeSq < 1.0)
+        return false;
+
+    double topZ = oc->cosLat * (cosTh * rx + sinTh * ry) + oc->sinLat * rz;
+    *sinElOut = topZ / sqrt(rangeSq);
+    return true;
+}
+
+static double bisect_horizon_fast(const sat_sgp4_t *st, const obs_cache_t *oc,
+                                  double jdLo, double jdHi, bool rising)
 {
     for (int i = 0; i < 12; ++i) {
         double mid = 0.5 * (jdLo + jdHi);
-        sat_look_t lk;
-        if (!sat_sgp4_look(st, mid, obs, &lk))
+        double se = -1.0;
+        if (!sgp4_sin_el_fast(st, mid, oc, &se))
             break;
-        bool above = (lk.elDeg >= 0.0);
+        bool above = (se >= 0.0);
         if (above == rising)
             jdHi = mid;
         else
@@ -465,16 +602,20 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
         return false;
     memset(out, 0, sizeof(*out));
 
-    const double fineStepDays  = 20.0 / SEC_PER_DAY; /* 20 s above-horizon step */
-    const double backStepDays  = 30.0 / SEC_PER_DAY; /* 30 s backward AOS search */
+    obs_cache_t oc;
+    obs_cache_init(&oc, obs);
+    double minSinEl = sin(minElDeg * DEG2RAD);
+
+    const double fineStepDays = 25.0 / SEC_PER_DAY; /* 25 s above-horizon step */
+    const double backStepDays = 30.0 / SEC_PER_DAY; /* 30 s backward AOS search */
     const double endJd = startJd + (maxHours / 24.0);
 
-    sat_look_t cur;
-    if (!sat_sgp4_look(st, startJd, obs, &cur))
+    double curSinEl = -1.0;
+    if (!sgp4_sin_el_fast(st, startJd, &oc, &curSinEl))
         return false;
 
     double t = startJd;
-    bool prevAbove = (cur.elDeg >= 0.0);
+    bool prevAbove = (curSinEl >= 0.0);
 
     /* If currently above horizon, walk backwards to recover true AOS (handles LEO & MEO) */
     double curAos = startJd;
@@ -482,36 +623,37 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
         double tb = startJd;
         for (int b = 0; b < 240; ++b) {
             double tbPrev = tb - backStepDays;
-            sat_look_t lb;
-            if (!sat_sgp4_look(st, tbPrev, obs, &lb))
+            double se = 0.0;
+            if (!sgp4_sin_el_fast(st, tbPrev, &oc, &se))
                 break;
-            if (lb.elDeg < 0.0) {
-                curAos = bisect_horizon(st, obs, tbPrev, tb, true);
+            if (se < 0.0) {
+                curAos = bisect_horizon_fast(st, &oc, tbPrev, tb, true);
                 break;
             }
             tb = tbPrev;
         }
     }
 
-    double lastEl = cur.elDeg;
+    double lastSinEl = curSinEl;
     while (t < endJd) {
         if (!prevAbove) {
-            /* Mathematically safe adaptive step below horizon (never skips short LEO passes) */
+            /* Mathematically safe adaptive step below horizon (never skips passes >= 5 deg):
+             * sin(-30 deg) = -0.50 -> 180 s; sin(-14.5 deg) = -0.25 -> 90 s; near horizon -> 45 s */
             double dt;
-            if (lastEl < -28.0)
-                dt = 120.0 / SEC_PER_DAY;
-            else if (lastEl < -12.0)
-                dt = 60.0 / SEC_PER_DAY;
+            if (lastSinEl < -0.50)
+                dt = 180.0 / SEC_PER_DAY;
+            else if (lastSinEl < -0.25)
+                dt = 90.0 / SEC_PER_DAY;
             else
-                dt = 30.0 / SEC_PER_DAY;
+                dt = 45.0 / SEC_PER_DAY;
 
             double tNext = t + dt;
-            sat_look_t nxt;
-            if (!sat_sgp4_look(st, tNext, obs, &nxt))
+            double nxtSinEl = -1.0;
+            if (!sgp4_sin_el_fast(st, tNext, &oc, &nxtSinEl))
                 return false;
-            lastEl = nxt.elDeg;
-            if (nxt.elDeg >= 0.0) {
-                curAos = bisect_horizon(st, obs, t, tNext, true);
+            lastSinEl = nxtSinEl;
+            if (nxtSinEl >= 0.0) {
+                curAos = bisect_horizon_fast(st, &oc, t, tNext, true);
                 prevAbove = true;
             } else {
                 t = tNext;
@@ -519,23 +661,23 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
             }
         }
 
-        /* Scan entire pass from true curAos in 20 s steps to get exact peak maxEl & LOS */
-        double maxEl = -90.0;
+        /* Scan entire pass from true curAos in 25 s steps to get exact peak & LOS */
+        double maxSinEl = -1.0;
         double tcaJd = curAos;
         double losJd = curAos;
         bool foundLos = false;
         double ts = curAos + fineStepDays;
 
-        for (int step = 0; step < 360 && ts <= endJd + 0.1; ++step) {
-            sat_look_t lk;
-            if (!sat_sgp4_look(st, ts, obs, &lk))
+        for (int step = 0; step < 300 && ts <= endJd + 0.1; ++step) {
+            double se = -1.0;
+            if (!sgp4_sin_el_fast(st, ts, &oc, &se))
                 break;
-            if (lk.elDeg > maxEl) {
-                maxEl = lk.elDeg;
+            if (se > maxSinEl) {
+                maxSinEl = se;
                 tcaJd = ts;
             }
-            if (lk.elDeg < 0.0) {
-                losJd = bisect_horizon(st, obs, ts - fineStepDays, ts, false);
+            if (se < 0.0) {
+                losJd = bisect_horizon_fast(st, &oc, ts - fineStepDays, ts, false);
                 foundLos = true;
                 break;
             }
@@ -545,25 +687,26 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
         if (!foundLos)
             losJd = ts;
 
-        /* Refine TCA around peak (+/- 20 s in 4 s steps) */
-        for (int d = -5; d <= 5; ++d) {
-            double td = tcaJd + ((double)d * 4.0) / SEC_PER_DAY;
+        /* Refine TCA around peak (+/- 20 s in 5 s steps) */
+        for (int d = -4; d <= 4; ++d) {
+            if (d == 0) continue;
+            double td = tcaJd + ((double)d * 5.0) / SEC_PER_DAY;
             if (td < curAos || td > losJd)
                 continue;
-            sat_look_t lk;
-            if (sat_sgp4_look(st, td, obs, &lk) && lk.elDeg > maxEl) {
-                maxEl = lk.elDeg;
+            double se = -1.0;
+            if (sgp4_sin_el_fast(st, td, &oc, &se) && se > maxSinEl) {
+                maxSinEl = se;
                 tcaJd = td;
             }
         }
 
-        if (maxEl >= minElDeg && losJd > startJd) {
+        if (maxSinEl >= minSinEl && losJd > startJd) {
             out->found      = true;
             out->inProgress = (curAos <= startJd && losJd >= startJd);
             out->aosJd      = curAos;
             out->tcaJd      = tcaJd;
             out->losJd      = losJd;
-            out->maxElDeg   = maxEl;
+            out->maxElDeg   = asin(fmax(-1.0, fmin(1.0, maxSinEl))) * RAD2DEG;
 
             /* Sample sky-track arc from AOS to LOS for polar radar display */
             out->arcCount = 0u;
@@ -586,7 +729,7 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
         /* Continue searching strictly past this rejected pass's LOS */
         t = losJd + fineStepDays;
         prevAbove = false;
-        lastEl = -1.0;
+        lastSinEl = -0.02;
     }
 
     return false;

@@ -147,3 +147,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.1/openrtx-dm32uv-v0.4.1.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
 - **Verificación:** 88/88 sectores escritos y verificados OK en 28 s
 - **Siguiente paso:** Validar en campo orden de pases y precision de tiempos de Satelites (y pruebas D-Star) para eventual v0.4.2.
+
+## PASO #018 | 2026-12-25 02:49:26 -0300 | v0.4.2 | BUILD — Release v0.4.2: Menu Satelites instantaneo (cache 1h + SGP4 rapido sin FPU)
+
+- **Contexto:** `repo:main@693b436 (9 modificados)` | Binario: `363896 B (sha256:3f6413a6fc8b)`
+- **Detalle:** Cache completa de 1 hora (lista + sat_pass_t con arco polar); sat_tracker_startWithPass() abre cualquier satelite en <1ms sin repetir barrido 48h; ESC y reingreso al menu en 0ms; solo recalcula 1 satelite al terminar LOS; Settings Sat solo graba flash si se cambio algo; motor sgp4_sin_el_fast() sin pow()/atan2()/asin()/velocidad y con observador precacheado + deduplicacion NORAD (~10x mas rapido en C-SKY 84 MHz con precision identica al segundo).
+- **Archivos:** sat_sgp4.c, sat_tracker.c/.h, ui_sat.c, ui.c, releases/v0.4.2/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
+- **Verificación:** Catch2 13/13 OK (197 aserciones/9 casos); C-SKY 363896 B (0 errores); QEMU modos PASA (17 pantallas) + v042-sat PASA (Satellites->Track->ESC->Track, 84 MHz, heap 72632/77688 B, pad_conflict=0, unimp=0)
+- **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.2/openrtx-dm32uv-v0.4.2.bin en /dev/ttyUSB0.

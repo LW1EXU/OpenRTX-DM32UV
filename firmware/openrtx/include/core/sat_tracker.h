@@ -34,6 +34,7 @@ typedef struct {
     int32_t    secToLos;
     int8_t     curElDeg;
     int8_t     maxElDeg;
+    sat_pass_t pass;       /* Cached full pass + sky arc for instant MENU_SAT_TRACK open */
 } sat_list_item_t;
 
 typedef struct {
@@ -63,12 +64,21 @@ typedef struct {
 
 void sat_tracker_init(void);
 
-/* Compute sorted pass list for all enabled satellites (call on entering MENU_SAT_LIST) */
+/* Compute sorted pass list for all enabled satellites (cached for 1 h in UI) */
 size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
                                  sat_list_item_t *out, size_t maxItems);
 
-/* Start / stop live tracking of a catalog satellite index */
+/* Re-sort an existing pass list in-place (0 ms, no SGP4 calls) */
+void sat_tracker_sortPassList(sat_list_item_t *items, size_t count);
+
+/* Recompute a single list item (e.g. when one pass finishes LOS) */
+void sat_tracker_refreshPassItem(const datetime_t *utcNow, const gps_t *gps,
+                                 sat_list_item_t *item);
+
+/* Start / stop live tracking (optional cachedPass avoids recomputing 48 h scan -> instant open) */
 bool sat_tracker_start(size_t satIdx, const datetime_t *utcNow, const gps_t *gps);
+bool sat_tracker_startWithPass(size_t satIdx, const sat_pass_t *cachedPass,
+                               const datetime_t *utcNow, const gps_t *gps);
 void sat_tracker_stop(void);
 bool sat_tracker_isActive(void);
 

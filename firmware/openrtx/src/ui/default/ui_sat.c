@@ -53,8 +53,25 @@ static const char *const gridPresets[] = {
 };
 #define NUM_GRID_PRESETS (sizeof(gridPresets) / sizeof(gridPresets[0]))
 
-static void refreshListAt(const datetime_t *utc, const gps_t *gps)
+/* 1-hour cache TTL: cold calculation runs once on first entry or after 1 h,
+ * on manual '*' refresh, or when TLEs/QTH/RTC change. */
+#define SAT_CACHE_TTL_DAYS (3600.0 / 86400.0)
+
+static void drawCalculatingBanner(void)
 {
+    gfx_clearScreen();
+    gfx_print((point_t){ 4, 14 }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT,
+              yellow_fab413, "SATELLITES");
+    gfx_drawHLine(24, 1, color_grey);
+    gfx_print((point_t){ 0, (int16_t)(CONFIG_SCREEN_HEIGHT / 2) },
+              FONT_SIZE_8PT, TEXT_ALIGN_CENTER, sat_cyan, "Calculating passes...");
+    gfx_render();
+}
+
+static void refreshListAt(const datetime_t *utc, const gps_t *gps, bool showBanner)
+{
+    if (showBanner)
+        drawCalculatingBanner();
     passCount = sat_tracker_buildPassList(utc, gps, passList, SAT_MAX_COUNT);
     passListJd = sat_datetime_to_jd(utc);
     passListRev = sat_store_revision();
@@ -63,24 +80,37 @@ static void refreshListAt(const datetime_t *utc, const gps_t *gps)
 
 void ui_sat_refreshList(void)
 {
-    refreshListAt(&state.time, &state.gps_data);
+    passListValid = false;
 }
 
 size_t ui_sat_getListCount(void)
 {
     if (!passListValid)
-        ui_sat_refreshList();
+        refreshListAt(&state.time, &state.gps_data, true);
     return passCount;
 }
 
 bool ui_sat_getListEntry(size_t idx, uint8_t *satIdxOut)
 {
     if (!passListValid)
-        ui_sat_refreshList();
+        refreshListAt(&state.time, &state.gps_data, true);
     if (idx >= passCount)
         return false;
     if (satIdxOut != NULL)
         *satIdxOut = passList[idx].satIdx;
+    return true;
+}
+
+bool ui_sat_getListPass(size_t idx, uint8_t *satIdxOut, const sat_pass_t **passOut)
+{
+    if (!passListValid)
+        refreshListAt(&state.time, &state.gps_data, true);
+    if (idx >= passCount)
+        return false;
+    if (satIdxOut != NULL)
+        *satIdxOut = passList[idx].satIdx;
+    if (passOut != NULL)
+        *passOut = passList[idx].hasPass ? &passList[idx].pass : NULL;
     return true;
 }
 
@@ -117,13 +147,16 @@ static void fmtFreqMhz(char *buf, size_t len, uint32_t hz)
 void _ui_drawMenuSatList(ui_state_t *ui_state)
 {
     double nowJd = sat_datetime_to_jd(&last_state.time);
-    bool needRebuild = !passListValid
-                    || (sat_store_revision() != passListRev)
-                    || (nowJd < (passListJd - 2.0 / 86400.0))
-                    || ((nowJd - passListJd) > (300.0 / 86400.0));
+    bool needFullRebuild = !passListValid
+                        || (sat_store_revision() != passListRev)
+                        || (nowJd < (passListJd - 60.0 / 86400.0))
+                        || ((nowJd - passListJd) >= SAT_CACHE_TTL_DAYS);
 
-    if (!needRebuild) {
-        /* Tick countdowns live every second; trigger full re-sort if any pass crosses AOS/LOS */
+    if (needFullRebuild) {
+        refreshListAt(&last_state.time, &last_state.gps_data, true);
+    } else {
+        /* Update countdowns in O(N) arithmetic (0 ms); only refresh a single sat if it finishes LOS */
+        bool needResort = false;
         for (size_t i = 0; i < passCount; ++i) {
             if (!passList[i].hasPass)
                 continue;
@@ -131,16 +164,18 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
             int32_t dLos = (int32_t)floor((passList[i].losJd - nowJd) * 86400.0 + 0.5);
             passList[i].secToAos = dAos;
             passList[i].secToLos = dLos;
-            if ((!passList[i].inProgress && dAos <= 0)
-                || (passList[i].inProgress && dLos <= 0)) {
-                needRebuild = true;
-                break;
+            if (!passList[i].inProgress && dAos <= 0 && dLos > 0) {
+                passList[i].inProgress = true;
+                passList[i].pass.inProgress = true;
+                needResort = true;
+            } else if (passList[i].inProgress && dLos <= 0) {
+                sat_tracker_refreshPassItem(&last_state.time, &last_state.gps_data, &passList[i]);
+                needResort = true;
             }
         }
+        if (needResort)
+            sat_tracker_sortPassList(passList, passCount);
     }
-
-    if (needRebuild)
-        refreshListAt(&last_state.time, &last_state.gps_data);
 
     gfx_clearScreen();
 

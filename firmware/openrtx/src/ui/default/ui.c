@@ -98,6 +98,7 @@ extern void _ui_drawSettingsSat(ui_state_t* ui_state);
 extern void ui_sat_refreshList(void);
 extern size_t ui_sat_getListCount(void);
 extern bool ui_sat_getListEntry(size_t idx, uint8_t *satIdxOut);
+extern bool ui_sat_getListPass(size_t idx, uint8_t *satIdxOut, const sat_pass_t **passOut);
 extern void ui_sat_cycleSetting(uint8_t item);
 extern void _ui_drawSettingsAccessibility(ui_state_t* ui_state);
 extern void _ui_drawMenuSettings(ui_state_t* ui_state);
@@ -2222,7 +2223,6 @@ void ui_updateFSM(bool *sync_rtx)
                             state.ui_screen = MENU_APRS;
                             break;
                         case M_SATELLITES:
-                            ui_sat_refreshList();
                             state.ui_screen = MENU_SAT_LIST;
                             break;
                         case M_SETTINGS:
@@ -2375,8 +2375,9 @@ void ui_updateFSM(bool *sync_rtx)
                         state.ui_screen = SETTINGS_SAT;
                     } else {
                         uint8_t satIdx = 0u;
-                        if (ui_sat_getListEntry(ui_state.menu_selected, &satIdx)
-                            && sat_tracker_start(satIdx, &state.time, &state.gps_data)) {
+                        const sat_pass_t *cachedPass = NULL;
+                        if (ui_sat_getListPass(ui_state.menu_selected, &satIdx, &cachedPass)
+                            && sat_tracker_startWithPass(satIdx, cachedPass, &state.time, &state.gps_data)) {
                             state.ui_screen = MENU_SAT_TRACK;
                             state.txDisable = false;
                             *sync_rtx = true;
@@ -2425,7 +2426,6 @@ void ui_updateFSM(bool *sync_rtx)
                     }
                 } else if (msg.keys & KEY_ESC) {
                     sat_tracker_stop();
-                    ui_sat_refreshList();
                     state.ui_screen = MENU_SAT_LIST;
                     *sync_rtx = true;
                 }
@@ -2434,19 +2434,24 @@ void ui_updateFSM(bool *sync_rtx)
             // Satellite settings (Auto GPS / Manual Grid / Min Elevation / Reset TLE)
             case SETTINGS_SAT:
             {
+                static bool satCfgDirty = false;
                 if (msg.keys & KEY_UP || msg.keys & KNOB_LEFT)
                     _ui_menuUp(4u);
                 else if (msg.keys & KEY_DOWN || msg.keys & KNOB_RIGHT)
                     _ui_menuDown(4u);
                 else if (msg.keys & KEY_ENTER || msg.keys & KEY_RIGHT) {
                     ui_sat_cycleSetting(ui_state.menu_selected);
+                    satCfgDirty = true;
                     vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
                 } else if (msg.keys & KEY_STAR) {
                     sat_store_save();
+                    satCfgDirty = false;
                     vp_beep(BEEP_KEY_GENERIC, LONG_BEEP);
                 } else if (msg.keys & KEY_ESC) {
-                    sat_store_save();
-                    ui_sat_refreshList();
+                    if (satCfgDirty) {
+                        sat_store_save();
+                        satCfgDirty = false;
+                    }
                     ui_state.menu_selected = 0;
                     state.ui_screen = MENU_SAT_LIST;
                 }

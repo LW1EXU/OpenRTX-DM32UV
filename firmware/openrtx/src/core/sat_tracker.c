@@ -71,56 +71,8 @@ void sat_tracker_resolveObs(const gps_t *gps, sat_obs_t *obsOut, bool *usingGpsO
     if (usingGpsOut != NULL) *usingGpsOut = false;
 }
 
-size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
-                                 sat_list_item_t *out, size_t maxItems)
+void sat_tracker_sortPassList(sat_list_item_t *out, size_t count)
 {
-    sat_store_init();
-    if (out == NULL || maxItems == 0u)
-        return 0u;
-
-    sat_obs_t obs;
-    sat_tracker_resolveObs(gps, &obs, NULL);
-
-    sat_qth_t qth;
-    sat_store_getQth(&qth);
-    double minEl = (double)qth.minElDeg;
-    double nowJd = sat_datetime_to_jd(utcNow);
-
-    size_t nSats = sat_store_count();
-    size_t count = 0u;
-
-    for (size_t i = 0; i < nSats && count < maxItems; ++i) {
-        const sat_entry_t *e = sat_store_get(i);
-        if (e == NULL || !(e->flags & SAT_FLAG_ENABLED))
-            continue;
-
-        sat_list_item_t item;
-        memset(&item, 0, sizeof(item));
-        item.satIdx = (uint8_t)i;
-        strncpy(item.name, e->name, SAT_NAME_LEN - 1u);
-        item.flags = e->flags;
-
-        if (sat_sgp4_init(&listSgp4, &e->keps)) {
-            sat_look_t cur;
-            if (sat_sgp4_look(&listSgp4, nowJd, &obs, &cur)) {
-                int elI = (int)(cur.elDeg + (cur.elDeg >= 0.0 ? 0.5 : -0.5));
-                if (elI < -90) elI = -90;
-                if (elI >  90) elI =  90;
-                item.curElDeg = (int8_t)elI;
-            }
-            if (sat_predict_next_pass(&listSgp4, &obs, nowJd, minEl, 48.0, &listPass)) {
-                item.hasPass    = true;
-                item.inProgress = listPass.inProgress;
-                item.aosJd      = listPass.aosJd;
-                item.losJd      = listPass.losJd;
-                item.secToAos   = (int32_t)floor((listPass.aosJd - nowJd) * 86400.0 + 0.5);
-                item.secToLos   = (int32_t)floor((listPass.losJd - nowJd) * 86400.0 + 0.5);
-                item.maxElDeg   = (int8_t)(listPass.maxElDeg + 0.5);
-            }
-        }
-        out[count++] = item;
-    }
-
     /* Strict chronological pass order:
      * 1) Currently passing (receivable NOW): highest elevation first, then soonest LOS
      * 2) Upcoming receivable passes: soonest AOS first (smallest aosJd), tie-break maxEl desc
@@ -162,6 +114,101 @@ size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
         }
         out[j] = key;
     }
+}
+
+static void fillListItem(const sat_entry_t *e, uint8_t satIdx, double nowJd,
+                         const sat_obs_t *obs, double minEl, sat_list_item_t *item)
+{
+    memset(item, 0, sizeof(*item));
+    item->satIdx = satIdx;
+    strncpy(item->name, e->name, SAT_NAME_LEN - 1u);
+    item->flags = e->flags;
+
+    if (sat_sgp4_init(&listSgp4, &e->keps)) {
+        sat_look_t cur;
+        if (sat_sgp4_look(&listSgp4, nowJd, obs, &cur)) {
+            int elI = (int)(cur.elDeg + (cur.elDeg >= 0.0 ? 0.5 : -0.5));
+            if (elI < -90) elI = -90;
+            if (elI >  90) elI =  90;
+            item->curElDeg = (int8_t)elI;
+        }
+        if (sat_predict_next_pass(&listSgp4, obs, nowJd, minEl, 48.0, &listPass)) {
+            item->hasPass    = true;
+            item->inProgress = listPass.inProgress;
+            item->aosJd      = listPass.aosJd;
+            item->losJd      = listPass.losJd;
+            item->secToAos   = (int32_t)floor((listPass.aosJd - nowJd) * 86400.0 + 0.5);
+            item->secToLos   = (int32_t)floor((listPass.losJd - nowJd) * 86400.0 + 0.5);
+            item->maxElDeg   = (int8_t)(listPass.maxElDeg + 0.5);
+            item->pass       = listPass;
+        }
+    }
+}
+
+void sat_tracker_refreshPassItem(const datetime_t *utcNow, const gps_t *gps,
+                                 sat_list_item_t *item)
+{
+    if (item == NULL)
+        return;
+    sat_store_init();
+    const sat_entry_t *e = sat_store_get(item->satIdx);
+    if (e == NULL)
+        return;
+
+    sat_obs_t obs;
+    sat_tracker_resolveObs(gps, &obs, NULL);
+    sat_qth_t qth;
+    sat_store_getQth(&qth);
+    double nowJd = sat_datetime_to_jd(utcNow);
+    fillListItem(e, item->satIdx, nowJd, &obs, (double)qth.minElDeg, item);
+}
+
+size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
+                                 sat_list_item_t *out, size_t maxItems)
+{
+    sat_store_init();
+    if (out == NULL || maxItems == 0u)
+        return 0u;
+
+    sat_obs_t obs;
+    sat_tracker_resolveObs(gps, &obs, NULL);
+
+    sat_qth_t qth;
+    sat_store_getQth(&qth);
+    double minEl = (double)qth.minElDeg;
+    double nowJd = sat_datetime_to_jd(utcNow);
+
+    size_t nSats = sat_store_count();
+    size_t count = 0u;
+
+    for (size_t i = 0; i < nSats && count < maxItems; ++i) {
+        const sat_entry_t *e = sat_store_get(i);
+        if (e == NULL || !(e->flags & SAT_FLAG_ENABLED))
+            continue;
+
+        /* Reuse already-computed pass if another entry shares the exact same NORAD ID
+         * (e.g. ISS FM + ISS APRS -> cuts ISS SGP4 work in half!) */
+        bool cloned = false;
+        for (size_t prev = 0; prev < count; ++prev) {
+            const sat_entry_t *pe = sat_store_get(out[prev].satIdx);
+            if (pe != NULL && pe->noradId != 0u && pe->noradId == e->noradId
+                && pe->keps.epochYear == e->keps.epochYear
+                && pe->keps.epochDay  == e->keps.epochDay) {
+                out[count] = out[prev];
+                out[count].satIdx = (uint8_t)i;
+                memset(out[count].name, 0, sizeof(out[count].name));
+                strncpy(out[count].name, e->name, SAT_NAME_LEN - 1u);
+                out[count].flags = e->flags;
+                cloned = true;
+                break;
+            }
+        }
+        if (!cloned)
+            fillListItem(e, (uint8_t)i, nowJd, &obs, minEl, &out[count]);
+        count++;
+    }
+
+    sat_tracker_sortPassList(out, count);
     return count;
 }
 
@@ -208,7 +255,8 @@ static void updateActiveLocked(double nowJd, const gps_t *gps, bool recomputePas
     lastTickJd = nowJd;
 }
 
-bool sat_tracker_start(size_t satIdx, const datetime_t *utcNow, const gps_t *gps)
+bool sat_tracker_startWithPass(size_t satIdx, const sat_pass_t *cachedPass,
+                               const datetime_t *utcNow, const gps_t *gps)
 {
     sat_store_init();
     const sat_entry_t *e = sat_store_get(satIdx);
@@ -231,9 +279,19 @@ bool sat_tracker_start(size_t satIdx, const datetime_t *utcNow, const gps_t *gps
     snap.flags      = e->flags;
     snap.txCtcssX10 = e->txCtcssX10;
     snap.ritHz      = 0;
-    updateActiveLocked(nowJd, gps, true);
+
+    bool haveCached = (cachedPass != NULL) && cachedPass->found && (nowJd <= cachedPass->losJd);
+    if (haveCached)
+        snap.pass = *cachedPass;
+
+    updateActiveLocked(nowJd, gps, !haveCached);
     pthread_mutex_unlock(&trkMtx);
     return true;
+}
+
+bool sat_tracker_start(size_t satIdx, const datetime_t *utcNow, const gps_t *gps)
+{
+    return sat_tracker_startWithPass(satIdx, NULL, utcNow, gps);
 }
 
 void sat_tracker_stop(void)
