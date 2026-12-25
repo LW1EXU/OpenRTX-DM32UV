@@ -171,3 +171,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** sat_store.c/.h, sat_tracker.c/.h, ui_sat.c, dm32uv_dsp_test.cpp, releases/v0.4.3/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
 - **Verificación:** Catch2 13/13 OK (205 aserciones/9 casos, incluye test histeresis GPS); C-SKY 364032 B (0 errores); QEMU modos PASA + v043-sat PASA (84 MHz, heap 72632/77688 B, pad_conflict=0, unimp=0)
 - **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin en /dev/ttyUSB0.
+
+## PASO #021 | 2026-12-25 03:03:02 -0300 | v0.4.3 | BUILD — Ajuste v0.4.3: refresco automatico de GPS y pases cada 25 minutos
+
+- **Contexto:** `repo:main@f1cbef6 (7 modificados)` | Binario: `364032 B (sha256:a16aa7b5a156)`
+- **Detalle:** Ajustado SAT_CACHE_TTL_DAYS a 25 minutos (1500 s) en ui_sat.c con sat_tracker_syncGpsNow() integrado en refreshListAt(), manteniendo el enclavamiento anti-jitter en el intervalo y actualizacion manual inmediata con '*'.
+- **Archivos:** ui_sat.c, releases/v0.4.3/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
+- **Verificación:** Catch2 13/13 OK (205 aserciones/9 casos); C-SKY 364032 B (sha256:a16aa7b5a156, 0 errores)
+- **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin en /dev/ttyUSB0.

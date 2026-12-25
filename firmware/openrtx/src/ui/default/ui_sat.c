@@ -53,9 +53,9 @@ static const char *const gridPresets[] = {
 };
 #define NUM_GRID_PRESETS (sizeof(gridPresets) / sizeof(gridPresets[0]))
 
-/* 1-hour cache TTL: cold calculation runs once on first entry or after 1 h,
- * on manual '*' refresh, or when TLEs/QTH/RTC change. */
-#define SAT_CACHE_TTL_DAYS (3600.0 / 86400.0)
+/* 25-minute cache TTL: cold calculation runs on first entry, every 25 min
+ * (refreshing GPS QTH + passes), on manual '*' refresh, or on TLE/QTH/RTC edits. */
+#define SAT_CACHE_TTL_DAYS (1500.0 / 86400.0)
 
 static void drawCalculatingBanner(void)
 {
@@ -72,6 +72,7 @@ static void refreshListAt(const datetime_t *utc, const gps_t *gps, bool showBann
 {
     if (showBanner)
         drawCalculatingBanner();
+    sat_tracker_syncGpsNow(gps);
     passCount = sat_tracker_buildPassList(utc, gps, passList, SAT_MAX_COUNT);
     passListJd = sat_datetime_to_jd(utc);
     passListRev = sat_store_revision();

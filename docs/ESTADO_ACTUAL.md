@@ -1,7 +1,7 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
 **Última actualización:** 2026-12-25  
-**Versión actual en `main`:** **`v0.4.3`** (`openrtx-dm32uv-v0.4.3.bin`, `364 032 B`, `SHA-256: 83f3469532b24209...`, verificada en los 3 niveles, lista para flashear).  
+**Versión actual en `main`:** **`v0.4.3`** (`openrtx-dm32uv-v0.4.3.bin`, `364 032 B`, `SHA-256: a16aa7b5a1566347...`, verificada en los 3 niveles, lista para flashear).  
 **Versión flasheada actualmente en el handy:** `v0.4.2` (`30e28bc`, pendiente subir `v0.4.3` tras confirmación).  
 **Versión de referencia confirmada en campo:** `v0.3.1` (`f03b289`, APRS DDS 32 + banco por cable).  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
@@ -32,7 +32,7 @@
 | FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
 | TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, beeps FIFO 16 muestras. |
 | D-Star RX / TX (*clean-room* GPLv3) | **Listo (`v0.4.0`, falta campo)** | Reemplazo total: GMSK BT=0.5 soft, Viterbi soft, Golay O(1), AMBE-2400 en `dstar_codec_worker`, `AFRX_RING` 4096. Verificado en Catch2 (loopback RF + 20 bits corruptos) y QEMU. |
-| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Pulido (`v0.4.3`, falta flashear)** | Enclavamiento GPS con histéresis ~10 km sin invalidar caché (`*` actualiza GPS+pases a demanda), caché 1 h + apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. |
+| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Pulido (`v0.4.3`, falta flashear)** | Enclavamiento GPS anti-jitter + refresco automático de GPS/pases cada **25 min** (y manual con `*`), apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
 | APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |
 | APRS RX (Bell 202 I/Q en FM) | **Listo (falta campo)** | Ruta `FD6818_MODE_DMR` → `HR_C7000 RF_ADC` → discriminador plano 8 kHz + DAC interno. |
