@@ -199,6 +199,27 @@ void fd6818_set_freq(fd6818_t *dev, uint32_t hz)
 	dev->freq_10hz = f;
 }
 
+bool fd6818_set_freq_live(fd6818_t *dev, uint32_t hz)
+{
+	uint32_t f = (hz + 5u) / 10u;
+	if (dev->state == FD6818_STATE_IDLE || dev->freq_10hz == 0u) {
+		return false;
+	}
+	if (f == dev->freq_10hz) {
+		return true;
+	}
+	uint16_t cur1a = 0u, cur40 = 0u, new1a = 0u, new40 = 0u;
+	bool curOk = dev->variant->band_words(dev->freq_10hz, &cur1a, &cur40);
+	bool newOk = dev->variant->band_words(f, &new1a, &new40);
+	if (!curOk || !newOk || cur1a != new1a || cur40 != new40) {
+		return false;
+	}
+	fd6818_write(dev, FD6818_REG_FREQ_LO, (uint16_t)(f & 0xFFFFu));
+	fd6818_write(dev, FD6818_REG_FREQ_HI, (uint16_t)(f >> 16));
+	dev->freq_10hz = f;
+	return true;
+}
+
 bool fd6818_pll_locked(fd6818_t *dev, uint32_t timeout_ms)
 {
 	// The bit can read set once while the synthesizer settles: a lock is FD6818_LOCK_READS reads in a row, 1 ms apart

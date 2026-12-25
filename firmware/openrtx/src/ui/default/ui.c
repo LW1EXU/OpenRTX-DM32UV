@@ -51,6 +51,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
+#include <pthread.h>
 #include "ui/ui_default.h"
 #include "rtx/rtx.h"
 #include "interfaces/platform.h"
@@ -367,10 +368,12 @@ static bool redraw_needed = true;
 static bool standby = false;
 static long long last_event_tick = 0;
 
-// UI event queue
+// UI event queue (shared between main_thread status ticks and ui_thread keys)
 static uint8_t evQueue_rdPos;
 static uint8_t evQueue_wrPos;
 static event_t evQueue[MAX_NUM_EVENTS];
+static pthread_mutex_t evQueue_mtx = PTHREAD_MUTEX_INITIALIZER;
+static volatile bool evQueue_statusPending = false;
 
 
 static void _ui_calculateLayout(layout_t *layout)
@@ -1578,6 +1581,11 @@ void ui_init()
 {
     last_event_tick = getTick();
     redraw_needed = true;
+    pthread_mutex_lock(&evQueue_mtx);
+    evQueue_rdPos = 0;
+    evQueue_wrPos = 0;
+    evQueue_statusPending = false;
+    pthread_mutex_unlock(&evQueue_mtx);
     _ui_calculateLayout(&layout);
     layout_ready = true;
     // Initialize struct ui_state to all zeroes
@@ -1678,13 +1686,20 @@ static enum vpGPSInfoFlags GetGPSDirectionOrSpeedChanged()
 
 void ui_updateFSM(bool *sync_rtx)
 {
-    // Check for events
-    if(evQueue_wrPos == evQueue_rdPos) return;
+    // Check and pop one event atomically under evQueue_mtx
+    pthread_mutex_lock(&evQueue_mtx);
+    if(evQueue_wrPos == evQueue_rdPos)
+    {
+        pthread_mutex_unlock(&evQueue_mtx);
+        return;
+    }
 
-    // Pop an event from the queue
     uint8_t newTail = (evQueue_rdPos + 1) % MAX_NUM_EVENTS;
     event_t event   = evQueue[evQueue_rdPos];
     evQueue_rdPos   = newTail;
+    if(event.type == EVENT_STATUS)
+        evQueue_statusPending = false;
+    pthread_mutex_unlock(&evQueue_mtx);
 
     // There is some event to process, we need an UI redraw.
     // UI redraw request is cancelled if we're in standby mode.
@@ -3848,19 +3863,34 @@ bool ui_updateGUI()
 
 bool ui_pushEvent(const uint8_t type, const uint32_t data)
 {
+    pthread_mutex_lock(&evQueue_mtx);
+
+    // Coalesce redundant EVENT_STATUS ticks so a busy UI never drops key presses
+    if((type == EVENT_STATUS) && evQueue_statusPending)
+    {
+        pthread_mutex_unlock(&evQueue_mtx);
+        return true;
+    }
+
     uint8_t newHead = (evQueue_wrPos + 1) % MAX_NUM_EVENTS;
 
     // Queue is full
-    if(newHead == evQueue_rdPos) return false;
+    if(newHead == evQueue_rdPos)
+    {
+        pthread_mutex_unlock(&evQueue_mtx);
+        return false;
+    }
 
-    // Preserve atomicity when writing the new element into the queue.
     event_t event;
     event.type    = type;
     event.payload = data;
 
     evQueue[evQueue_wrPos] = event;
     evQueue_wrPos = newHead;
+    if(type == EVENT_STATUS)
+        evQueue_statusPending = true;
 
+    pthread_mutex_unlock(&evQueue_mtx);
     return true;
 }
 

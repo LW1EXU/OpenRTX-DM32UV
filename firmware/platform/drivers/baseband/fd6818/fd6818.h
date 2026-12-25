@@ -179,6 +179,9 @@ void fd6818_init(fd6818_t *dev);
 void fd6818_set_mode(fd6818_t *dev, fd6818_mode_t mode);
 // Mute (0x30 = idle), band select, frequency (8.3 order). The state stays idle: set_state next
 void fd6818_set_freq(fd6818_t *dev, uint32_t hz);
+// In-band live frequency nudge without cycling through idle (for glitch-free Doppler tracking).
+// Returns true if updated live, false if caller must do a full fd6818_set_freq + set_state.
+bool fd6818_set_freq_live(fd6818_t *dev, uint32_t hz);
 void fd6818_set_bandwidth(fd6818_t *dev, uint16_t bw_reg);
 void fd6818_set_state(fd6818_t *dev, uint16_t state);
 // Polls 0x0C bit 9 for up to timeout_ms after a tune; true once the synthesizer is locked (FD6818_LOCK_READS reads

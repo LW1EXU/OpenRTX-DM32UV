@@ -99,3 +99,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** build_dm32uv/openrtx_dm32uv.bin
 - **Verificación:** Campo: beacons reales decodificados por DM-32UV con OpenDMR
 - **Siguiente paso:** Elegir la próxima mejora a sumar de a una sobre esta base.
+
+## PASO #012 | 2026-12-24 22:02:53 -0300 | v0.3.2 | CODE — Fixes estabilidad base + retuneFast FD6818 sobre v0.3.1 limpio
+
+- **Contexto:** `repo:main@f03b289 (10 modificados)` | Binario: `310432 B (sha256:1eba6ccd90c7)`
+- **Detalle:** Archivada rama vieja (archivo/dstar-viejo-v0.3.2dev) y reiniciado limpio desde v0.3.1. Implementado: (1) wakeFdIfSleeping() en radio_DM32UV.cpp para despertar FD6818 al salir de RX Save; (2) fd6818_set_freq_live() y radio_dm32uv_retuneFast() para Doppler sin cortes; (3) limpieza de dstarOk/lsfOk al cambiar de modo en rtx.cpp; (4) cola de eventos de UI protegida con mutex, fusion de EVENT_STATUS y drenado de hasta 8 eventos/vuelta en ui.c/threads.c.
+- **Archivos:** fd6818.h, fd6818.c, radio_DM32UV.cpp, rtx.cpp, threads.c, ui.c, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md, releases/v0.3.2/
+- **Verificación:** Catch2 13/13 OK; C-SKY 310432 B (0 errores); QEMU modos PASA + arranque/teclas/perilla 84 MHz OK, heap 92088/97144 B, pad_conflict=0
+- **Siguiente paso:** Confirmar con usuario si flashea/prueba v0.3.2 o avanza directo a v0.4.0 (reemplazo completo clean-room GPLv3 de D-Star).

@@ -1,0 +1,26 @@
+# Versiones y ramas
+
+Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0.5.0`, …).
+
+## Reglas de desarrollo por versiones
+
+1. Un cambio cohesivo y verificable por versión, encima de la última versión estable.
+2. Solo builds normales para uso diario (sin monitores de diagnóstico de prioridad 0 que puedan bloquear el sistema).
+3. Pasar siempre los 3 niveles de verificación (Catch2 + C-SKY + QEMU `pad_conflict=0`) y esperar confirmación del usuario antes de flashear.
+4. Licencia 100% limpia (`GPL-3.0-or-later`): toda implementación inspirada en OpenDMR es *clean-room* sobre estándares públicos (JARL D-STAR STD 7.0, SGP4).
+
+## Historial y Roadmap
+
+| Versión | Estado | Alcance | Dónde |
+|---|---|---|---|
+| `v0.1.0`, `v0.2.0-alpha.1`, `v0.3.0` | históricas | Port inicial + Plan v4 consolidado | `releases/` y etiquetas |
+| `v0.3.1` | estable en campo | `v0.3.0` + APRS TX DDS nivel 32 + banco por cable | etiqueta `v0.3.1`, `releases/v0.3.1/` |
+| **`v0.3.2`** | **verificada (actual en `main`)** | Fixes base (`wakeFdIfSleeping`, `dstarOk`/`lsfOk`, cola UI con mutex) + `retuneFast` en vivo | etiqueta `v0.3.2`, `releases/v0.3.2/` |
+| `v0.4.0` | próximo | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) | planificado |
+| `v0.5.0` | planificado | Modalidad completa de trackeo de satélites (SGP4, pases, radar polar, Doppler RX/TX + offset perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | planificado |
+| `v0.6.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
+
+## Ramas de archivo
+
+- `experimental-v6`: trabajo experimental anterior sobre `v0.3.0` (no publicada).
+- `archivo/dstar-viejo-v0.3.2dev`: commits post-`v0.3.1` sobre el stack D-Star anterior preservados antes de reiniciar limpio desde `v0.3.1`.

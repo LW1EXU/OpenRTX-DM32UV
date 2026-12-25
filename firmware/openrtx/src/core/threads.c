@@ -66,7 +66,9 @@ void *ui_threadFunc(void *arg)
         }
 
         pthread_mutex_lock(&state_mutex);   // Lock r/w access to radio state
-        ui_updateFSM(&sync_rtx);            // Update UI FSM
+        // Drain pending events (bounded) so rapid key/knob bursts never lag behind
+        for(int ev = 0; ev < 8; ev++)
+            ui_updateFSM(&sync_rtx);        // Update UI FSM (no-op if empty)
 
         // Auto-restore reflector URCALL / M17 DST after control PTT release
         if (refl_onPttTick(platform_getPttStatus(),

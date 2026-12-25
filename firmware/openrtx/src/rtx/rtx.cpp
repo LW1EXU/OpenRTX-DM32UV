@@ -100,6 +100,10 @@ static void switchOpModeIfNeeded()
 
         currMode->disable();
         rtxStatus.opStatus = OFF;
+        /* Clear stale digital RX call flags from the previous mode so Dual Watch,
+         * BCL and the main screen RX indicator never remain stuck. */
+        rtxStatus.lsfOk   = false;
+        rtxStatus.dstarOk = false;
 
         switch (rtxStatus.opMode) {
             case OPMODE_NONE:  currMode = &noMode;    break;

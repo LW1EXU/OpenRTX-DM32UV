@@ -338,6 +338,30 @@ extern "C" bool radio_dm32uv_isAmActive(void)
     return amActive;
 }
 
+static void wakeFdIfSleeping(void)
+{
+    if (!rxSleeping)
+        return;
+    fd6818_mode_t m = ((currentMode == OPMODE_FM) && !fmAprsIqActive)
+                          ? FD6818_MODE_FM
+                          : FD6818_MODE_DMR;
+    fd6818_rx_sleep(&fd, false, m);
+    rxSleeping = false;
+}
+
+extern "C" bool radio_dm32uv_retuneFast(uint32_t hz)
+{
+    if ((radioStatus != RX) || rxSleeping || rfUnlocked || (rtxConfig == NULL))
+        return false;
+    bool curUhf = ((uint64_t)fd.freq_10hz * 10ULL) >= UHF_FROM_HZ;
+    bool newUhf = (hz >= UHF_FROM_HZ);
+    if (curUhf != newUhf)
+        return false;
+    if ((currentMode == OPMODE_FM) && (wantAmRx(hz, rtxConfig->amRxMode) != amActive))
+        return false;
+    return fd6818_set_freq_live(&fd, hz);
+}
+
 extern "C" void radio_dm32uv_rxSleep(bool sleep)
 {
     if (radioStatus != RX)
@@ -394,7 +418,7 @@ extern "C" bool radio_dm32uv_aprsTxBitsEx(uint32_t hz, uint32_t powerMw,
     if (carrierMs > 1000u)
         carrierMs = 1000u;
 
-    rxSleeping = false;
+    wakeFdIfSleeping();
     fmAprsIqActive = false;
     amActive = false;
     setLna(hz, false);
@@ -559,7 +583,7 @@ extern "C" void radio_enableRx()
         return;
 
     paOff();
-    rxSleeping = false;
+    wakeFdIfSleeping();
     rfSqlState = false;
     if (m17TxActive) {
         hrc7000_dm32_m17_stop();
@@ -666,7 +690,7 @@ extern "C" void radio_enableTx()
     if (rfUnlocked || !txFreqAllowed(hz) || (rtxConfig->txDisable != 0))
         return;
 
-    rxSleeping = false;
+    wakeFdIfSleeping();
     setLna(hz, false);
     hrc7000_dm32_afrx_stop();
 
@@ -764,7 +788,7 @@ extern "C" void radio_disableRtx()
 {
     paOff();
     setLna(0u, false);
-    rxSleeping = false;
+    wakeFdIfSleeping();
     rfSqlState = false;
 
     if (m17TxActive) {
