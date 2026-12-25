@@ -1,18 +1,19 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
 **Última actualización:** 2026-12-25  
-**Versión actual en `main` y flasheada en el handy:** **`v0.4.0`** (`openrtx-dm32uv-v0.4.0.bin`, `358 456 B`, `SHA-256: 743d20fbab500463...`, `88/88` sectores verificados en 28 s, pendiente pruebas de campo para sub-updates `v0.4.1+`).  
+**Versión actual en `main`:** **`v0.4.1`** (`openrtx-dm32uv-v0.4.1.bin`, `360 304 B`, `SHA-256: 6ccfd7dfbcc992c9...`, verificada en los 3 niveles, lista para flashear).  
+**Versión flasheada actualmente en el handy:** `v0.4.0` (`98cf517`, pendiente subir `v0.4.1` tras confirmación).  
 **Versión de referencia confirmada en campo:** `v0.3.1` (`f03b289`, APRS DDS 32 + banco por cable).  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
 ---
 
-## 1. Presupuesto de recursos (medido en `v0.4.0`)
+## 1. Presupuesto de recursos (medido en `v0.4.1`)
 
 | Recurso | Valor actual | Límite | Margen |
 |---|---|---|---|
-| Flash de programa (`>= 0xC000`) | **358 456 B** (~350 KB) | ~976 KB | ~626 KB libres |
-| Heap Miosix libre al arranque (QEMU) | **75 704 B** / 80 760 B | 288 KB RAM total | Holgado |
+| Flash de programa (`>= 0xC000`) | **360 304 B** (~352 KB) | ~976 KB | ~624 KB libres |
+| Heap Miosix libre al arranque (QEMU) | **74 680 B** / 79 736 B | 288 KB RAM total | Holgado |
 | Stack `rtx_thread` (`THREAD_PRIO_RT=3`) | **8 192 B** | — | Buffers DSP/FEC fuera del stack |
 | Stack `ui_thread` (`THREAD_PRIO_NORMAL=1`) | **4 096 B** | — | Ampliado +1 KB para SGP4/UI |
 | Stack `dstar_codec_worker` (`THREAD_PRIO_HIGH=2`) | **10 240 B** | — | Solo activo en llamada D-Star |
@@ -31,7 +32,7 @@
 | FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
 | TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, beeps FIFO 16 muestras. |
 | D-Star RX / TX (*clean-room* GPLv3) | **Listo (`v0.4.0`, falta campo)** | Reemplazo total: GMSK BT=0.5 soft, Viterbi soft, Golay O(1), AMBE-2400 en `dstar_codec_worker`, `AFRX_RING` 4096. Verificado en Catch2 (loopback RF + 20 bits corruptos) y QEMU. |
-| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Listo (`v0.4.0`, falta campo)** | `Menu → Satellites`, lista de pases 24 h, radar polar Az/El, Doppler RX/TX en vivo + RIT perilla, `SatStore` en `0xFE8000`, `tools/satelites-keps.py`, ISS APRS (`ARISS`). Verificado en Catch2 y QEMU (24 pantallas). |
+| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Mejorado (`v0.4.1`, falta flashear)** | SGP4 calibrado al mm contra Vallado `#00005` (`A3OVK2`), predictor 48 h con bisección 12 iteraciones y barrido 20 s, orden cronológico estricto + cuenta regresiva en vivo, ventana local `Pass HH:MM-HH:MM`, TLEs reales CelesTrak 2026.358, aviso `NO RTC!`. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
 | APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |
 | APRS RX (Bell 202 I/Q en FM) | **Listo (falta campo)** | Ruta `FD6818_MODE_DMR` → `HR_C7000 RF_ADC` → discriminador plano 8 kHz + DAC interno. |

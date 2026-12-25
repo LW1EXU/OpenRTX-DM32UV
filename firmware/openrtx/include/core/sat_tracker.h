@@ -28,6 +28,8 @@ typedef struct {
     uint8_t    flags;
     bool       inProgress;
     bool       hasPass;
+    double     aosJd;      /* Exact UTC Julian Date of AOS (0 deg rise) */
+    double     losJd;      /* Exact UTC Julian Date of LOS (0 deg set) */
     int32_t    secToAos;   /* <= 0 if pass is live */
     int32_t    secToLos;
     int8_t     curElDeg;

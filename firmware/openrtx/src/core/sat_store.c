@@ -11,7 +11,7 @@
 #include <string.h>
 
 #define SAT_STORE_MAGIC   0x53415431u /* "SAT1" */
-#define SAT_STORE_VERSION 1u
+#define SAT_STORE_VERSION 2u
 
 typedef struct {
     uint32_t  magic;
@@ -25,8 +25,9 @@ typedef struct {
 
 static sat_blob_t storeBlob;
 static bool storeInited = false;
+static uint32_t storeRev = 1u;
 
-/* Built-in active amateur satellites (FM voice, APRS ARISS, telemetry beacons).
+/* Built-in active amateur satellites with real CelesTrak TLEs (epoch 2026.358).
  * Users update TLEs over USB anytime with tools/satelites-keps.py --celestrak. */
 static const sat_entry_t defaultSats[] = {
     {
@@ -37,7 +38,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 670u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 51.6400, 120.0000, 0.0006500, 90.0000, 270.0000, 15.50100000, 0.0001200 }
+        .keps = { 2026u, 358.73547471, 51.6325, 76.9731, 0.0006649, 163.5751, 196.5455, 15.49982212, 0.00012131 }
     },
     {
         .name = "ISS APRS",
@@ -47,7 +48,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_APRS,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 51.6400, 120.0000, 0.0006500, 90.0000, 270.0000, 15.50100000, 0.0001200 }
+        .keps = { 2026u, 358.73547471, 51.6325, 76.9731, 0.0006649, 163.5751, 196.5455, 15.49982212, 0.00012131 }
     },
     {
         .name = "SO-50",
@@ -57,7 +58,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 670u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 64.5570, 210.0000, 0.0085000, 140.0000, 220.0000, 14.76500000, 0.0000600 }
+        .keps = { 2026u, 358.15666951, 64.5522, 261.0680, 0.0064480, 227.0481, 132.5208, 14.83411264, 0.000045218 }
     },
     {
         .name = "AO-91",
@@ -67,17 +68,17 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 670u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 97.6500, 45.0000, 0.0250000, 200.0000, 160.0000, 14.82000000, 0.0000800 }
+        .keps = { 2026u, 358.55334583, 97.4416, 221.8821, 0.0144410, 30.2209, 330.7253, 15.15291371, 0.00017335 }
     },
     {
         .name = "IO-117",
-        .noradId = 56992u,
+        .noradId = 53109u,
         .dlHz = 435310000u,
         .ulHz = 435310000u,
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_RX_ONLY,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 97.4500, 60.0000, 0.0012000, 100.0000, 260.0000, 15.16000000, 0.0000900 }
+        .keps = { 2026u, 358.06061203, 70.1205, 232.1913, 0.0008610, 250.1929, 109.7803, 6.42583758, 0.0 }
     },
     {
         .name = "PO-101",
@@ -87,7 +88,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 1413u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 97.8000, 180.0000, 0.0015000, 75.0000, 285.0000, 14.88000000, 0.0000500 }
+        .keps = { 2026u, 358.92441902, 98.1233, 203.5569, 0.0010212, 261.1329, 98.8738, 15.01090285, 0.00011117 }
     },
     {
         .name = "SONATE-2",
@@ -97,7 +98,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_APRS,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 97.4200, 100.0000, 0.0011000, 120.0000, 240.0000, 15.18000000, 0.0001000 }
+        .keps = { 2026u, 358.42278226, 97.5588, 163.3959, 0.0003779, 214.4474, 145.6549, 15.80665507, 0.00039163 }
     },
     {
         .name = "RS-44 BCN",
@@ -107,7 +108,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_RX_ONLY,
         .reserved = 0u,
-        .keps = { 2026u, 358.5, 82.5200, 300.0000, 0.0218000, 180.0000, 180.0000, 12.79700000, 0.0000100 }
+        .keps = { 2026u, 358.60811296, 82.5200, 213.1667, 0.0218342, 59.2690, 302.9719, 12.79751050, 0.00010262 }
     },
 };
 
@@ -140,6 +141,9 @@ void sat_store_loadDefaults(void)
     storeBlob.magic   = SAT_STORE_MAGIC;
     storeBlob.version = SAT_STORE_VERSION;
     storeBlob.count   = (uint16_t)n;
+    storeBlob.qth.tleYear = 2026u;
+    storeBlob.qth.tleDay  = 358u;
+    storeRev++;
 }
 
 void sat_store_init(void)
@@ -149,13 +153,20 @@ void sat_store_init(void)
 
     /* Read directly into static BSS buffer to avoid placing a >3 KB struct on thread stack */
     memset(&storeBlob, 0, sizeof(storeBlob));
-    bool ok = nvm_satRead(0u, &storeBlob, sizeof(storeBlob))
-           && (storeBlob.magic == SAT_STORE_MAGIC)
-           && (storeBlob.version == SAT_STORE_VERSION)
-           && (storeBlob.count <= SAT_MAX_COUNT)
-           && (storeBlob.crc == computeBlobCrc(&storeBlob));
+    bool readOk = nvm_satRead(0u, &storeBlob, sizeof(storeBlob))
+               && (storeBlob.magic == SAT_STORE_MAGIC)
+               && (storeBlob.count <= SAT_MAX_COUNT)
+               && (storeBlob.crc == computeBlobCrc(&storeBlob));
 
-    if (!ok) {
+    if (readOk && storeBlob.version == SAT_STORE_VERSION) {
+        /* Up-to-date catalog in flash */
+    } else if (readOk && storeBlob.version == 1u) {
+        /* Migrate user's saved QTH/MinEl from v0.4.0 while replacing placeholder TLEs */
+        sat_qth_t savedQth = storeBlob.qth;
+        memset(&storeBlob, 0, sizeof(storeBlob));
+        storeBlob.qth = savedQth;
+        sat_store_loadDefaults();
+    } else {
         memset(&storeBlob, 0, sizeof(storeBlob));
         initDefaultQth(&storeBlob.qth);
         sat_store_loadDefaults();
@@ -199,6 +210,7 @@ bool sat_store_set(size_t idx, const sat_entry_t *entry)
     storeBlob.sats[idx].name[SAT_NAME_LEN - 1u] = '\0';
     if (idx >= storeBlob.count)
         storeBlob.count = (uint16_t)(idx + 1u);
+    storeRev++;
     return true;
 }
 
@@ -208,6 +220,7 @@ void sat_store_clear(void)
         sat_store_init();
     storeBlob.count = 0u;
     memset(storeBlob.sats, 0, sizeof(storeBlob.sats));
+    storeRev++;
 }
 
 bool sat_store_add(const sat_entry_t *entry)
@@ -231,8 +244,15 @@ void sat_store_setQth(const sat_qth_t *qth)
 {
     if (!storeInited)
         sat_store_init();
-    if (qth != NULL)
+    if (qth != NULL) {
         storeBlob.qth = *qth;
+        storeRev++;
+    }
+}
+
+uint32_t sat_store_revision(void)
+{
+    return storeRev;
 }
 
 bool sat_maidenhead_to_latlon(const char *grid, int32_t *latMicroDeg, int32_t *lonMicroDeg)

@@ -16,8 +16,9 @@ Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0
 | `v0.1.0`, `v0.2.0-alpha.1`, `v0.3.0` | históricas | Port inicial + Plan v4 consolidado | `releases/` y etiquetas |
 | `v0.3.1` | estable en campo | `v0.3.0` + APRS TX DDS nivel 32 + banco por cable | etiqueta `v0.3.1`, `releases/v0.3.1/` |
 | `v0.3.2` | flasheada en handy | Fixes base (`wakeFdIfSleeping`, `dstarOk`/`lsfOk`, cola UI con mutex) + `retuneFast` en vivo | etiqueta `v0.3.2`, `releases/v0.3.2/` |
-| **`v0.4.0`** | **verificada (actual en `main`)** | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) + Modalidad completa de Satélites (SGP4, pases 24 h, radar polar, Doppler RX/TX + RIT perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | etiqueta `v0.4.0`, `releases/v0.4.0/` |
-| `v0.4.1+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
+| `v0.4.0` | flasheada en handy | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) + Modalidad completa de Satélites (SGP4, pases, radar polar, Doppler RX/TX + RIT perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | etiqueta `v0.4.0`, `releases/v0.4.0/` |
+| **`v0.4.1`** | **verificada (actual en `main`)** | SGP4 precisión Vallado (`A3OVK2`), predictor 48 h (paso seguro + bisección 12 iter + pase en descenso + MEO), orden estricto por próximo pase + cuenta regresiva en vivo + `Pass HH:MM-HH:MM`, TLEs reales CelesTrak + guarda `NO RTC!` | etiqueta `v0.4.1`, `releases/v0.4.1/` |
+| `v0.4.2+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
 | `v0.5.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
 
 ## Ramas de archivo

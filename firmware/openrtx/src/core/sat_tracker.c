@@ -6,6 +6,7 @@
  * Live satellite pass scheduler and thread-safe Doppler RF controller.
  */
 #include "core/sat_tracker.h"
+#include <math.h>
 #include <pthread.h>
 #include <string.h>
 
@@ -107,18 +108,23 @@ size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
                 if (elI >  90) elI =  90;
                 item.curElDeg = (int8_t)elI;
             }
-            if (sat_predict_next_pass(&listSgp4, &obs, nowJd, minEl, 24.0, &listPass)) {
+            if (sat_predict_next_pass(&listSgp4, &obs, nowJd, minEl, 48.0, &listPass)) {
                 item.hasPass    = true;
                 item.inProgress = listPass.inProgress;
-                item.secToAos   = (int32_t)((listPass.aosJd - nowJd) * 86400.0);
-                item.secToLos   = (int32_t)((listPass.losJd - nowJd) * 86400.0);
+                item.aosJd      = listPass.aosJd;
+                item.losJd      = listPass.losJd;
+                item.secToAos   = (int32_t)floor((listPass.aosJd - nowJd) * 86400.0 + 0.5);
+                item.secToLos   = (int32_t)floor((listPass.losJd - nowJd) * 86400.0 + 0.5);
                 item.maxElDeg   = (int8_t)(listPass.maxElDeg + 0.5);
             }
         }
         out[count++] = item;
     }
 
-    /* Insertion sort: LIVE passes first (highest el), then soonest AOS, then no-pass */
+    /* Strict chronological pass order:
+     * 1) Currently passing (receivable NOW): highest elevation first, then soonest LOS
+     * 2) Upcoming receivable passes: soonest AOS first (smallest aosJd), tie-break maxEl desc
+     * 3) No pass within 48 h: alphabetical at bottom */
     for (size_t i = 1u; i < count; ++i) {
         sat_list_item_t key = out[i];
         size_t j = i;
@@ -128,11 +134,26 @@ size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
             if (key.inProgress != p->inProgress) {
                 keyBefore = key.inProgress;
             } else if (key.inProgress) {
-                keyBefore = (key.curElDeg > p->curElDeg);
+                if (key.curElDeg != p->curElDeg)
+                    keyBefore = (key.curElDeg > p->curElDeg);
+                else if (key.losJd != p->losJd)
+                    keyBefore = (key.losJd < p->losJd);
+                else
+                    keyBefore = (strcmp(key.name, p->name) < 0);
             } else if (key.hasPass != p->hasPass) {
                 keyBefore = key.hasPass;
             } else if (key.hasPass) {
-                keyBefore = (key.secToAos < p->secToAos);
+                double diffSec = (key.aosJd - p->aosJd) * 86400.0;
+                if (diffSec < -0.5)
+                    keyBefore = true;
+                else if (diffSec > 0.5)
+                    keyBefore = false;
+                else if (key.maxElDeg != p->maxElDeg)
+                    keyBefore = (key.maxElDeg > p->maxElDeg);
+                else
+                    keyBefore = (strcmp(key.name, p->name) < 0);
+            } else {
+                keyBefore = (strcmp(key.name, p->name) < 0);
             }
             if (!keyBefore)
                 break;
@@ -161,18 +182,25 @@ static void updateActiveLocked(double nowJd, const gps_t *gps, bool recomputePas
             snap.txHz = 0u;
         else
             snap.txHz = sat_doppler_tx(activeEntry.ulHz, lk.rangeRateMs);
+    } else {
+        /* Fallback to nominal frequencies + manual knob RIT if RTC/TLE not synced */
+        snap.look.valid = false;
+        int64_t rx = (int64_t)activeEntry.dlHz + (int64_t)snap.ritHz;
+        snap.rxHz = (rx > 0) ? (uint32_t)rx : activeEntry.dlHz;
+        snap.txHz = ((activeEntry.flags & SAT_FLAG_RX_ONLY) || (activeEntry.ulHz == 0u))
+                  ? 0u : activeEntry.ulHz;
     }
 
     if (recomputePass || !snap.pass.found || (nowJd > snap.pass.losJd)) {
         sat_qth_t qth;
         sat_store_getQth(&qth);
-        sat_predict_next_pass(&activeSgp4, &obs, nowJd, (double)qth.minElDeg, 24.0, &snap.pass);
+        sat_predict_next_pass(&activeSgp4, &obs, nowJd, (double)qth.minElDeg, 48.0, &snap.pass);
     }
 
     if (snap.pass.found) {
         snap.pass.inProgress = (snap.pass.aosJd <= nowJd && snap.pass.losJd >= nowJd);
-        snap.secToAos = (int32_t)((snap.pass.aosJd - nowJd) * 86400.0);
-        snap.secToLos = (int32_t)((snap.pass.losJd - nowJd) * 86400.0);
+        snap.secToAos = (int32_t)floor((snap.pass.aosJd - nowJd) * 86400.0 + 0.5);
+        snap.secToLos = (int32_t)floor((snap.pass.losJd - nowJd) * 86400.0 + 0.5);
     } else {
         snap.secToAos = 0;
         snap.secToLos = 0;

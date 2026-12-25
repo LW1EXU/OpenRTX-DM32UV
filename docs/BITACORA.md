@@ -131,3 +131,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.0/openrtx-dm32uv-v0.4.0.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
 - **Verificación:** 88/88 sectores escritos y verificados OK en 28 s
 - **Siguiente paso:** Pruebas en campo de D-Star (RX/TX con ID-51/hotspot, fluidez UI) y Satelites (radar polar, Doppler, carga TLE/RTC por USB) para armar sub-updates v0.4.1+.
+
+## PASO #016 | 2026-12-25 02:31:58 -0300 | v0.4.1 | BUILD — Release v0.4.1: Precision SGP4 Vallado, orden estricto de pases y cuenta regresiva en vivo
+
+- **Contexto:** `repo:main@05de9ee (13 modificados)` | Binario: `360304 B (sha256:6ccfd7dfbcc9)`
+- **Detalle:** Corregido A3OVK2 (+0.00469013944) con precision sub-milimetrica vs Vallado #00005; reescrito predictor sat_predict_next_pass (paso seguro 30/60/120s, biseccion 12 iter, barrido 20s desde curAos hasta 120m MEO, recuperacion pase en descenso, guarda |tsince|<=365d); busqueda 48h y orden cronologico estricto LIVE->aosJd ascendente; cuenta regresiva en vivo 1Hz con auto-reordenamiento y ventana local Pass HH:MM-HH:MM (Xm); TLEs reales CelesTrak 2026.358 precargados (NORAD IO-117 53109) con migracion QTH v1->v2 y fallback nominal sin RTC.
+- **Archivos:** sat_sgp4.c/.h, sat_store.c/.h, sat_tracker.c/.h, ui_sat.c, dm32uv_dsp_test.cpp, tools/satelites-keps.py, releases/v0.4.1/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
+- **Verificación:** Catch2 13/13 OK (dm32uv_dsp_test 197 aserciones/9 casos); C-SKY 360304 B (0 errores); QEMU modos PASA (23 pantallas) + v041-sat PASA (84 MHz, heap 74680/79736 B, pad_conflict=0, unimp=0)
+- **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.1/openrtx-dm32uv-v0.4.1.bin en /dev/ttyUSB0.

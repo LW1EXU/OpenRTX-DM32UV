@@ -104,6 +104,9 @@ typedef struct {
 /* Convert OpenRTX UTC datetime_t (year = 0..99 -> 2000..2099) to Julian Date */
 double sat_datetime_to_jd(const datetime_t *dt);
 
+/* Convert Julian Date back to UTC datetime_t */
+void sat_jd_to_datetime(double jd, datetime_t *out);
+
 /* Convert calendar UTC (full year, month 1..12, day 1..31, h, m, s) to Julian Date */
 double sat_ymd_to_jd(int year, int month, int day, int hour, int min, double sec);
 

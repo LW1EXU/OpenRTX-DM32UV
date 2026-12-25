@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui/ui_default.h"
+#include "core/datetime.h"
 #include "core/sat_store.h"
 #include "core/sat_tracker.h"
 #include "protocols/APRS/aprs.h"
@@ -34,6 +35,8 @@ static const color_t sat_ring  = {  70,  75,  85, 255 };
 static sat_list_item_t passList[SAT_MAX_COUNT];
 static size_t passCount = 0u;
 static bool passListValid = false;
+static double passListJd = 0.0;
+static uint32_t passListRev = 0u;
 
 /* Curated Maidenhead presets + custom editing via USB or Up/Down */
 static const char *const gridPresets[] = {
@@ -50,11 +53,17 @@ static const char *const gridPresets[] = {
 };
 #define NUM_GRID_PRESETS (sizeof(gridPresets) / sizeof(gridPresets[0]))
 
+static void refreshListAt(const datetime_t *utc, const gps_t *gps)
+{
+    passCount = sat_tracker_buildPassList(utc, gps, passList, SAT_MAX_COUNT);
+    passListJd = sat_datetime_to_jd(utc);
+    passListRev = sat_store_revision();
+    passListValid = true;
+}
+
 void ui_sat_refreshList(void)
 {
-    passCount = sat_tracker_buildPassList(&state.time, &state.gps_data,
-                                          passList, SAT_MAX_COUNT);
-    passListValid = true;
+    refreshListAt(&state.time, &state.gps_data);
 }
 
 size_t ui_sat_getListCount(void)
@@ -107,8 +116,31 @@ static void fmtFreqMhz(char *buf, size_t len, uint32_t hz)
 /* --- Screen 1: MENU_SAT_LIST (Pass schedule + Settings entry) --- */
 void _ui_drawMenuSatList(ui_state_t *ui_state)
 {
-    if (!passListValid)
-        ui_sat_refreshList();
+    double nowJd = sat_datetime_to_jd(&last_state.time);
+    bool needRebuild = !passListValid
+                    || (sat_store_revision() != passListRev)
+                    || (nowJd < (passListJd - 2.0 / 86400.0))
+                    || ((nowJd - passListJd) > (300.0 / 86400.0));
+
+    if (!needRebuild) {
+        /* Tick countdowns live every second; trigger full re-sort if any pass crosses AOS/LOS */
+        for (size_t i = 0; i < passCount; ++i) {
+            if (!passList[i].hasPass)
+                continue;
+            int32_t dAos = (int32_t)floor((passList[i].aosJd - nowJd) * 86400.0 + 0.5);
+            int32_t dLos = (int32_t)floor((passList[i].losJd - nowJd) * 86400.0 + 0.5);
+            passList[i].secToAos = dAos;
+            passList[i].secToLos = dLos;
+            if ((!passList[i].inProgress && dAos <= 0)
+                || (passList[i].inProgress && dLos <= 0)) {
+                needRebuild = true;
+                break;
+            }
+        }
+    }
+
+    if (needRebuild)
+        refreshListAt(&last_state.time, &last_state.gps_data);
 
     gfx_clearScreen();
 
@@ -120,9 +152,13 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
     bool usingGps = false;
     sat_tracker_resolveObs(&last_state.gps_data, &obs, &usingGps);
     point_t pr = { 6, 14 };
-    gfx_print(pr, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, usingGps ? sat_green : sat_dim,
-              "%s %02d:%02dZ", usingGps ? "GPS" : "QTH",
-              last_state.time.hour, last_state.time.minute);
+    if (last_state.time.year < 24u) {
+        gfx_print(pr, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, sat_red, "NO RTC!");
+    } else {
+        gfx_print(pr, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, usingGps ? sat_green : sat_dim,
+                  "%s %02d:%02dZ", usingGps ? "GPS" : "QTH",
+                  last_state.time.hour, last_state.time.minute);
+    }
     gfx_drawHLine(24, 1, color_grey);
 
     /* Total rows: passCount satellites + 1 trailing "[Sat Settings]" item */
@@ -164,15 +200,17 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
         char badge[24];
         color_t bCol = fg;
         if (it->inProgress) {
-            sniprintf(badge, sizeof(badge), "LIVE %d%c", (int)it->curElDeg, 0x27);
+            char cd[12];
+            fmtCountdown(cd, sizeof(cd), it->secToLos);
+            sniprintf(badge, sizeof(badge), "LIVE %s %d'", cd, (int)it->curElDeg);
             bCol = isSel ? color_black : sat_green;
         } else if (it->hasPass) {
             char cd[12];
             fmtCountdown(cd, sizeof(cd), it->secToAos);
-            sniprintf(badge, sizeof(badge), "T-%s %d'", cd, (int)it->maxElDeg);
+            sniprintf(badge, sizeof(badge), "%s %d'", cd, (int)it->maxElDeg);
             bCol = isSel ? color_black : sat_cyan;
         } else {
-            sniprintf(badge, sizeof(badge), ">24h");
+            sniprintf(badge, sizeof(badge), ">48h");
             bCol = isSel ? color_black : sat_dim;
         }
         gfx_print(rp, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, bCol, "%s", badge);
@@ -282,6 +320,8 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
     int azI  = sn.look.valid ? (int)(sn.look.azDeg + 0.5) : 0;
     int elI  = sn.look.valid ? (int)(sn.look.elDeg + (sn.look.elDeg >= 0.0 ? 0.5 : -0.5)) : 0;
     int rngI = sn.look.valid ? (int)(sn.look.rangeKm + 0.5) : 0;
+    if (rngI < 0) rngI = 0;
+    if (rngI > 99999) rngI = 99999;
     int maxI = sn.pass.found ? (int)(sn.pass.maxElDeg + 0.5) : 0;
 
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_white,
@@ -332,16 +372,35 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
                   "CT:OFF  PWR:%s  SQL:%u", pwr, (unsigned)last_state.settings.sqlLevel);
     }
 
+    /* Pass window (local clock AOS-LOS + duration) */
+    int16_t extraY = (int16_t)(infoY + 19);
+    if (last_state.time.year < 24u && CONFIG_SCREEN_HEIGHT >= 300) {
+        gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_red,
+                  "Sync UTC: GPS / USB / Clock");
+        extraY += 18;
+    } else if (sn.pass.found && CONFIG_SCREEN_HEIGHT >= 300) {
+        datetime_t aosUtc, losUtc;
+        sat_jd_to_datetime(sn.pass.aosJd, &aosUtc);
+        sat_jd_to_datetime(sn.pass.losJd, &losUtc);
+        datetime_t aosLoc = utcToLocalTime(aosUtc, last_state.settings.utc_timezone);
+        datetime_t losLoc = utcToLocalTime(losUtc, last_state.settings.utc_timezone);
+        int durM = (int)(((sn.pass.losJd - sn.pass.aosJd) * 1440.0) + 0.5);
+        if (durM < 1) durM = 1;
+        gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
+                  "Pass %02d:%02d-%02d:%02d (%dm)",
+                  aosLoc.hour, aosLoc.minute, losLoc.hour, losLoc.minute, durM);
+        extraY += 18;
+    }
+
     /* APRS Satellite live banner (when tracking ISS APRS etc.) */
     if (isAprs && CONFIG_SCREEN_HEIGHT >= 300) {
-        int16_t apY = (int16_t)(infoY + 20);
         aprsRxEntry_t latest;
         if (aprs_rxLogGet(0u, &latest)) {
-            gfx_print((point_t){ 8, apY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_green,
+            gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_green,
                       "ARISS RX: %s", latest.src);
         } else {
-            gfx_print((point_t){ 8, apY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
-                      "Path:ARISS  [ENT]:Beacon");
+            gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
+                      "Path:ARISS [ENT]:Beacon");
         }
     }
 

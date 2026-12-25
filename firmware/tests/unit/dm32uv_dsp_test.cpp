@@ -699,16 +699,47 @@ TEST_CASE("Satellite SGP4 propagator, Doppler shift, 24h pass predictor, Grid & 
     REQUIRE(sat_doppler_tx(145990000u, lkRise.rangeRateMs) < 145989500u);
     REQUIRE(sat_doppler_tx(145990000u, lkSet.rangeRateMs)  > 145990500u);
 
-    /* 3) SatStore default catalog + save + SatTracker RIT/RF target */
+    /* 3) Verify JD <-> datetime_t round-trip and mid-descent live-pass recovery */
+    datetime_t rtIn{};
+    rtIn.year = 26; rtIn.month = 12; rtIn.date = 25; rtIn.hour = 5; rtIn.minute = 17; rtIn.second = 42;
+    datetime_t rtOut{};
+    sat_jd_to_datetime(sat_datetime_to_jd(&rtIn), &rtOut);
+    REQUIRE(rtOut.year == rtIn.year);
+    REQUIRE(rtOut.month == rtIn.month);
+    REQUIRE(rtOut.date == rtIn.date);
+    REQUIRE(rtOut.hour == rtIn.hour);
+    REQUIRE(rtOut.minute == rtIn.minute);
+    REQUIRE(rtOut.second == rtIn.second);
+
+    /* Start near the end of the pass (descending below minEl=5 deg) -> must still detect live pass */
+    sat_pass_t passLate{};
+    double lateJd = pass.losJd - 15.0 / 86400.0;
+    REQUIRE(sat_predict_next_pass(&sgp, &obs, lateJd, 5.0, 48.0, &passLate));
+    REQUIRE(passLate.inProgress);
+    REQUIRE(std::fabs((passLate.aosJd - pass.aosJd) * 86400.0) < 3.0);
+    REQUIRE(std::fabs((passLate.losJd - pass.losJd) * 86400.0) < 3.0);
+
+    /* 4) SatStore default catalog + strict chronological pass-list ordering + RIT/RF target */
     sat_tracker_init();
-    REQUIRE(sat_store_count() >= 6u);
+    REQUIRE(sat_store_count() >= 8u);
     REQUIRE(sat_store_save());
 
     datetime_t dt{};
-    dt.year = 26; dt.month = 12; dt.date = 24; dt.hour = 12; dt.minute = 0; dt.second = 0;
+    dt.year = 26; dt.month = 12; dt.date = 25; dt.hour = 5; dt.minute = 17; dt.second = 0;
     sat_list_item_t items[SAT_MAX_COUNT];
     size_t nList = sat_tracker_buildPassList(&dt, nullptr, items, SAT_MAX_COUNT);
-    REQUIRE(nList >= 6u);
+    REQUIRE(nList >= 8u);
+    /* Every default satellite must have a pass within 48h and be strictly ordered by soonest pass */
+    for (size_t i = 0; i < nList; ++i) {
+        REQUIRE(items[i].hasPass);
+        if (i > 0u) {
+            if (items[i - 1u].inProgress && !items[i].inProgress) {
+                /* LIVE always precedes upcoming */
+            } else if (!items[i - 1u].inProgress && !items[i].inProgress) {
+                REQUIRE(items[i - 1u].aosJd <= items[i].aosJd + (0.6 / 86400.0));
+            }
+        }
+    }
 
     REQUIRE(sat_tracker_start(0u, &dt, nullptr));
     sat_rf_target_t rf0{}, rf1{};

@@ -28,7 +28,7 @@
 #define CK4       6.2098875e-7            /* -0.375 * J4 * a_E^4 */
 #define QOMS2T    1.88027915901527064e-9  /* ((120 - 78)/XKMPER)^4 */
 #define S_PARAM   1.0122292801892716      /* 1 + 78/XKMPER */
-#define A3OVK2    (-0.002348283457491962) /* -J3 / CK2 */
+#define A3OVK2    (0.004690139440023055)  /* -J3 / CK2 = -(-2.53881e-6) / 5.413080e-4 */
 #define EARTH_F   (1.0 / 298.26)          /* WGS-72 flattening */
 #define OMEGA_E   7.29211510e-5           /* Earth rotation rate rad/s */
 
@@ -63,6 +63,41 @@ double sat_datetime_to_jd(const datetime_t *dt)
     int mon  = (dt->month >= 1 && dt->month <= 12) ? (int)dt->month : 1;
     int day  = (dt->date  >= 1 && dt->date  <= 31) ? (int)dt->date  : 1;
     return sat_ymd_to_jd(year, mon, day, dt->hour, dt->minute, (double)dt->second);
+}
+
+void sat_jd_to_datetime(double jd, datetime_t *out)
+{
+    if (out == NULL)
+        return;
+    memset(out, 0, sizeof(*out));
+    double z0 = floor(jd + 0.5);
+    double f  = (jd + 0.5) - z0;
+    long z = (long)z0;
+    long a = z;
+    if (z >= 2299161L) {
+        long alpha = (long)floor(((double)z - 1867216.25) / 36524.25);
+        a = z + 1L + alpha - (alpha / 4L);
+    }
+    long b = a + 1524L;
+    long c = (long)floor(((double)b - 122.1) / 365.25);
+    long d = (long)floor(365.25 * (double)c);
+    long e = (long)floor((double)(b - d) / 30.6001);
+
+    long day = b - d - (long)floor(30.6001 * (double)e);
+    long mon = (e < 14L) ? (e - 1L) : (e - 13L);
+    long yr  = (mon > 2L) ? (c - 4716L) : (c - 4715L);
+
+    long secDay = (long)floor(f * 86400.0 + 0.5);
+    if (secDay >= 86400L) {
+        secDay = 0L;
+        day += 1L;
+    }
+    out->year   = (uint8_t)((yr >= 2000L && yr <= 2099L) ? (yr - 2000L) : 0L);
+    out->month  = (int8_t)mon;
+    out->date   = (int8_t)day;
+    out->hour   = (int8_t)(secDay / 3600L);
+    out->minute = (int8_t)((secDay % 3600L) / 60L);
+    out->second = (int8_t)(secDay % 60L);
 }
 
 double sat_epoch_to_jd(uint16_t epochYear, double epochDay)
@@ -208,7 +243,7 @@ static double gmst_rad(double jd)
 static bool sgp4_eci(const sat_sgp4_t *st, double tsinceMin,
                      double rEci[3], double vEci[3])
 {
-    if (!st->valid)
+    if (!st->valid || fabs(tsinceMin) > (365.0 * MIN_PER_DAY))
         return false;
 
     double xmdf   = st->xmo + st->xmdot * tsinceMin;
@@ -237,6 +272,8 @@ static bool sgp4_eci(const sat_sgp4_t *st, double tsinceMin,
 
     double a = st->aodp * tempa * tempa;
     double e = st->eo - tempe;
+    if (a <= 0.9 || a > 100.0 || !isfinite(a) || !isfinite(e))
+        return false;
     if (e < 1.0e-6) e = 1.0e-6;
     if (e >= 1.0)   return false;
     double xl = xmp + omega + xnode + st->xnodp * templ;
@@ -406,7 +443,7 @@ uint32_t sat_doppler_tx(uint32_t nominalUlHz, double rangeRateMs)
 static double bisect_horizon(const sat_sgp4_t *st, const sat_obs_t *obs,
                              double jdLo, double jdHi, bool rising)
 {
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 12; ++i) {
         double mid = 0.5 * (jdLo + jdHi);
         sat_look_t lk;
         if (!sat_sgp4_look(st, mid, obs, &lk))
@@ -428,7 +465,8 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
         return false;
     memset(out, 0, sizeof(*out));
 
-    const double stepDays = 60.0 / SEC_PER_DAY; /* 60 s coarse scan */
+    const double fineStepDays  = 20.0 / SEC_PER_DAY; /* 20 s above-horizon step */
+    const double backStepDays  = 30.0 / SEC_PER_DAY; /* 30 s backward AOS search */
     const double endJd = startJd + (maxHours / 24.0);
 
     sat_look_t cur;
@@ -438,29 +476,34 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
     double t = startJd;
     bool prevAbove = (cur.elDeg >= 0.0);
 
-    /* If currently above horizon, walk backwards slightly to find true AOS for the arc */
+    /* If currently above horizon, walk backwards to recover true AOS (handles LEO & MEO) */
     double curAos = startJd;
     if (prevAbove) {
         double tb = startJd;
-        for (int b = 0; b < 25; ++b) {
-            tb -= stepDays;
+        for (int b = 0; b < 240; ++b) {
+            double tbPrev = tb - backStepDays;
             sat_look_t lb;
-            if (sat_sgp4_look(st, tb, obs, &lb) && lb.elDeg < 0.0) {
-                curAos = bisect_horizon(st, obs, tb, tb + stepDays, true);
+            if (!sat_sgp4_look(st, tbPrev, obs, &lb))
+                break;
+            if (lb.elDeg < 0.0) {
+                curAos = bisect_horizon(st, obs, tbPrev, tb, true);
                 break;
             }
+            tb = tbPrev;
         }
     }
 
     double lastEl = cur.elDeg;
     while (t < endJd) {
         if (!prevAbove) {
-            /* Adaptive coarse step below horizon (safe for all LEO/MEO amateur sats) */
-            double dt = stepDays;
-            if (lastEl < -25.0)
-                dt = 300.0 / SEC_PER_DAY;
-            else if (lastEl < -10.0)
+            /* Mathematically safe adaptive step below horizon (never skips short LEO passes) */
+            double dt;
+            if (lastEl < -28.0)
                 dt = 120.0 / SEC_PER_DAY;
+            else if (lastEl < -12.0)
+                dt = 60.0 / SEC_PER_DAY;
+            else
+                dt = 30.0 / SEC_PER_DAY;
 
             double tNext = t + dt;
             sat_look_t nxt;
@@ -470,41 +513,41 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
             if (nxt.elDeg >= 0.0) {
                 curAos = bisect_horizon(st, obs, t, tNext, true);
                 prevAbove = true;
-                t = tNext;
             } else {
                 t = tNext;
                 continue;
             }
         }
 
-        /* Now above horizon: track peak elevation until LOS */
+        /* Scan entire pass from true curAos in 20 s steps to get exact peak maxEl & LOS */
         double maxEl = -90.0;
         double tcaJd = curAos;
-        double losJd = t;
+        double losJd = curAos;
         bool foundLos = false;
+        double ts = curAos + fineStepDays;
 
-        for (int step = 0; step < 60 && t <= endJd + 0.05; ++step) {
+        for (int step = 0; step < 360 && ts <= endJd + 0.1; ++step) {
             sat_look_t lk;
-            if (!sat_sgp4_look(st, t, obs, &lk))
+            if (!sat_sgp4_look(st, ts, obs, &lk))
                 break;
             if (lk.elDeg > maxEl) {
                 maxEl = lk.elDeg;
-                tcaJd = t;
+                tcaJd = ts;
             }
             if (lk.elDeg < 0.0) {
-                losJd = bisect_horizon(st, obs, t - stepDays, t, false);
+                losJd = bisect_horizon(st, obs, ts - fineStepDays, ts, false);
                 foundLos = true;
                 break;
             }
-            t += stepDays;
+            ts += fineStepDays;
         }
 
         if (!foundLos)
-            losJd = t;
+            losJd = ts;
 
-        /* Refine TCA around peak (+/- 60 s in 10 s steps) */
-        for (int d = -6; d <= 6; ++d) {
-            double td = tcaJd + ((double)d * 10.0) / SEC_PER_DAY;
+        /* Refine TCA around peak (+/- 20 s in 4 s steps) */
+        for (int d = -5; d <= 5; ++d) {
+            double td = tcaJd + ((double)d * 4.0) / SEC_PER_DAY;
             if (td < curAos || td > losJd)
                 continue;
             sat_look_t lk;
@@ -540,6 +583,8 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
             return true;
         }
 
+        /* Continue searching strictly past this rejected pass's LOS */
+        t = losJd + fineStepDays;
         prevAbove = false;
         lastEl = -1.0;
     }
