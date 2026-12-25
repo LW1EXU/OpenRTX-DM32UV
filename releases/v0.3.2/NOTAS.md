@@ -7,7 +7,7 @@ Base limpia sobre `v0.3.1` que corrige deuda técnica de estabilidad RTOS/RF/UI 
 | Archivo | `openrtx-dm32uv-v0.3.2.bin`, 310 432 bytes (76 sectores de 4 KB), se escribe desde `0xC000` |
 | SHA-256 | `1eba6ccd90c78262eb5aae721664b23eff72a5486a887fbbb033c8add35607d0` |
 | Base | etiqueta `v0.3.1` (`f03b289`) |
-| Estado | Verificada (Catch2 13/13, C-SKY 0 errores, QEMU `pad_conflict=0`); pendiente prueba en campo |
+| Estado | Verificada (Catch2 13/13, C-SKY 0 errores, QEMU `pad_conflict=0`). Grabada en el radio y usada por LW1EXU sin problemas |
 
 ## Cambios respecto de v0.3.1
 

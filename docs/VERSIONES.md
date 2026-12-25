@@ -14,13 +14,13 @@ Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0
 | Versión | Estado | Alcance | Dónde |
 |---|---|---|---|
 | `v0.1.0`, `v0.2.0-alpha.1`, `v0.3.0` | históricas | Port inicial + Plan v4 consolidado | `releases/` y etiquetas |
-| `v0.3.1` | estable en campo | `v0.3.0` + APRS TX DDS nivel 32 + banco por cable | etiqueta `v0.3.1`, `releases/v0.3.1/` |
-| `v0.3.2` | flasheada en handy | Fixes base (`wakeFdIfSleeping`, `dstarOk`/`lsfOk`, cola UI con mutex) + `retuneFast` en vivo | etiqueta `v0.3.2`, `releases/v0.3.2/` |
-| `v0.4.0` | flasheada en handy | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) + Modalidad completa de Satélites (SGP4, pases, radar polar, Doppler RX/TX + RIT perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | etiqueta `v0.4.0`, `releases/v0.4.0/` |
-| `v0.4.1` | flasheada en handy | SGP4 precisión Vallado (`A3OVK2`), predictor 48 h (paso seguro + bisección 12 iter + pase en descenso + MEO), orden estricto por próximo pase + cuenta regresiva en vivo + `Pass HH:MM-HH:MM`, TLEs reales CelesTrak + guarda `NO RTC!` | etiqueta `v0.4.1`, `releases/v0.4.1/` |
-| `v0.4.2` | flasheada en handy | Menú Satélites instantáneo: caché completa de 1 h (lista + `sat_pass_t`/arco), apertura y retorno `ESC` en 0 ms, `sgp4_sin_el_fast` (~10× más rápido en C-SKY sin FPU) y deduplicación por NORAD | etiqueta `v0.4.2`, `releases/v0.4.2/` |
-| `v0.4.3` | flasheada en handy | Fix jitter GPS en Satélites: enclavamiento GPS anti-jitter + actualización automática de ubicación/pases cada **25 min** + actualización manual con `*` | etiqueta `v0.4.3`, `releases/v0.4.3/` |
-| **`v0.4.4`** | **flasheada en handy (actual en `main`)** | Calibración audio TX D-Star AMBE-2400: escala 0 dB `logAmp` sin saturación `b[2]=62`, detector voicing armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC por RMS | etiqueta `v0.4.4`, `releases/v0.4.4/` |
+| `v0.3.1` | confirmada en campo | `v0.3.0` + APRS TX DDS nivel 32 + banco por cable | etiqueta `v0.3.1`, `releases/v0.3.1/` |
+| `v0.3.2` | usada en el handy, anduvo | Fixes base (`wakeFdIfSleeping`, `dstarOk`/`lsfOk`, cola UI con mutex) + `retuneFast` en vivo | etiqueta `v0.3.2`, `releases/v0.3.2/` |
+| `v0.4.0` | usada en el handy, anduvo | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) + Modalidad completa de Satélites (SGP4, pases, radar polar, Doppler RX/TX + RIT perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | etiqueta `v0.4.0`, `releases/v0.4.0/` |
+| `v0.4.1` | usada en el handy, anduvo | SGP4 precisión Vallado (`A3OVK2`), predictor 48 h (paso seguro + bisección 12 iter + pase en descenso + MEO), orden estricto por próximo pase + cuenta regresiva en vivo + `Pass HH:MM-HH:MM`, TLEs reales CelesTrak + guarda `NO RTC!` | etiqueta `v0.4.1`, `releases/v0.4.1/` |
+| `v0.4.2` | usada en el handy, anduvo | Menú Satélites instantáneo: caché completa de 1 h (lista + `sat_pass_t`/arco), apertura y retorno `ESC` en 0 ms, `sgp4_sin_el_fast` (~10× más rápido en C-SKY sin FPU) y deduplicación por NORAD | etiqueta `v0.4.2`, `releases/v0.4.2/` |
+| `v0.4.3` | usada en el handy, anduvo | Fix jitter GPS en Satélites: enclavamiento GPS anti-jitter + actualización automática de ubicación/pases cada **25 min** + actualización manual con `*` | etiqueta `v0.4.3`, `releases/v0.4.3/` |
+| **`v0.4.4`** | **recomendada, actual en `main`** | Calibración audio TX D-Star AMBE-2400: escala 0 dB `logAmp` sin saturación `b[2]=62`, detector voicing armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC por RMS | etiqueta `v0.4.4`, `releases/v0.4.4/` |
 | `v0.4.5+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
 | `v0.5.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
 

@@ -7,7 +7,7 @@ Gran actualización consolidada sobre `v0.3.2` que reemplaza por completo la pil
 | Archivo | `openrtx-dm32uv-v0.4.0.bin`, 358 456 bytes (88 sectores de 4 KB), se escribe desde `0xC000` |
 | SHA-256 | `743d20fbab500463fd1e5077d9f072b2df7cbe3e3de61aa54239504f0efc702a` |
 | Base | etiqueta `v0.3.2` (`fe4c672`) |
-| Estado | Verificada en los 3 niveles (Catch2 13/13 + 172 aserciones DSP/SGP4, C-SKY 0 errores, QEMU `modos` + `v040-sat` `pad_conflict=0`); pendiente prueba en campo y sub-updates `v0.4.1+` |
+| Estado | Verificada en los 3 niveles (Catch2 13/13 + 172 aserciones DSP/SGP4, C-SKY 0 errores, QEMU `modos` + `v040-sat` `pad_conflict=0`). Grabada en el radio y usada por LW1EXU sin problemas |
 
 ## 1. D-Star 100% nuevo (*clean-room* `GPL-3.0-or-later`)
 

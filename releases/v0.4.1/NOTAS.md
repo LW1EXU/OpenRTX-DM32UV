@@ -7,7 +7,7 @@ Sub-actualización quirúrgica sobre `v0.4.0` enfocada en los dos puntos reporta
 | Archivo | `openrtx-dm32uv-v0.4.1.bin`, 360 304 bytes (88 sectores de 4 KB), se escribe desde `0xC000` |
 | SHA-256 | `6ccfd7dfbcc992c94ab88ac74401aa7db0b34aa61d18d701faf7fd472f5eb9ca` |
 | Base | etiqueta `v0.4.0` (`05de9ee`) |
-| Estado | Verificada en los 3 niveles (Catch2 13/13 + 197 aserciones, C-SKY 0 errores, QEMU `modos` + `v041-sat` `pad_conflict=0`); pendiente flasheo y validación en campo |
+| Estado | Verificada en los 3 niveles (Catch2 13/13 + 197 aserciones, C-SKY 0 errores, QEMU `modos` + `v041-sat` `pad_conflict=0`). Grabada en el radio y usada por LW1EXU sin problemas |
 
 ## Cambios respecto de v0.4.0
 

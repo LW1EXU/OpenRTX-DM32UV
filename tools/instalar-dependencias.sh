@@ -1,6 +1,6 @@
 #!/bin/bash
 # Paquetes de Ubuntu que necesita el proyecto. Se corre una vez, como root:
-#   wsl -d Ubuntu -u root --exec bash ~/OpenRTX-DM32UV/tools/instalar-dependencias.sh
+#   sudo bash tools/instalar-dependencias.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 

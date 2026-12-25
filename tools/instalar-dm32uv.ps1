@@ -45,7 +45,13 @@ if ($LASTEXITCODE -ne 0) { throw "Falta pyserial: $py -m pip install pyserial" }
 
 # El respaldo tiene que estar y tener las huellas bien: es la unica forma de volver atras
 Write-Titulo 'Respaldo del radio'
-$sumas = Join-Path $respaldo 'SHA256SUMS.txt'
+foreach ($nombre in 'program-1.bin', 'program-2.bin', 'data-1.bin', 'data-2.bin') {
+    if (-not (Test-Path (Join-Path $respaldo $nombre))) {
+        throw "Falta respaldo-radio\$nombre. Sin el respaldo de TU radio no se escribe nada: py tools\respaldar.py COMn (ver docs\instalar.md)"
+    }
+}
+$sumas = Join-Path $respaldo 'huellas.txt'
+if (-not (Test-Path $sumas)) { $sumas = Join-Path $respaldo 'SHA256SUMS.txt' }
 if (-not (Test-Path $sumas)) { throw "Sin respaldo no se flashea (falta $sumas)" }
 foreach ($linea in Get-Content $sumas) {
     $partes = $linea -split '\s+'
@@ -64,7 +70,8 @@ if ($Original) {
 } else {
     if (-not $Firmware) {
         $ultima = Get-ChildItem (Join-Path $proyecto 'releases') -Directory -Filter 'v*' -ErrorAction SilentlyContinue |
-            Sort-Object { [version]($_.Name.TrimStart('v')) } | Select-Object -Last 1
+            Sort-Object { [version]($_.Name -replace '^v' -replace '-.*$') }, { $_.Name -notmatch '-' }, Name |
+            Select-Object -Last 1
         if ($ultima) {
             $Firmware = Join-Path $ultima.FullName "openrtx-dm32uv-$($ultima.Name).bin"
             $sumasVersion = Join-Path $ultima.FullName 'SHA256SUMS.txt'

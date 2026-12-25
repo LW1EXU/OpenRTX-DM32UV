@@ -8,7 +8,7 @@ Este archivo es el **punto de entrada obligatorio** para cualquier modelo de IA 
 
 1. Leé primero [`docs/ESTADO_ACTUAL.md`](docs/ESTADO_ACTUAL.md) — foto exacta del sistema, mapa de archivos, estado verificado en hardware real vs QEMU, presupuesto de RAM/Flash/EEPROM y bugs activos.
 2. Leé las últimas entradas de [`docs/BITACORA.md`](docs/BITACORA.md) — historial cronológico paso a paso de cada cambio, compilación, prueba y flasheo.
-3. Si existe un plan aprobado en curso, revisá [`docs/PLAN_V4.md`](docs/PLAN_V4.md) (o el `PLAN_*.md` más reciente) y [`docs/hardware.md`](docs/hardware.md).
+3. Leé [`docs/VERSIONES.md`](docs/VERSIONES.md) (versión de referencia y reglas de desarrollo) y [`docs/desarrollo/hardware.md`](docs/desarrollo/hardware.md).
 
 ---
 
@@ -37,26 +37,32 @@ OpenRTX-DM32UV/                 # Monorepo unificado [rama: main]
 ├── miosix-kernel/              # Kernel Miosix v3 C-SKY (placa hrc7000_dm32uv)
 ├── tools/                      # Compilación, emulador, flasheador seguro y registrar-paso.sh
 ├── tests/                      # Suite automática dm32uv-qemu y checklist de hardware
-├── docs/                       # ESTADO_ACTUAL.md, BITACORA.md, PLAN_*.md, hardware.md
+├── docs/                       # instalar.md, manual.md, ESTADO_ACTUAL.md, BITACORA.md, desarrollo/, historial/
 └── releases/                   # Binarios verificados (.bin), SHA256SUMS.txt, capturas y NOTAS.md
 ```
+
+Los comandos se corren desde la raíz del repositorio.
 
 ### Comandos de verificación (los 3 niveles obligatorios antes de flashear)
 ```bash
 # Nivel 1: Emulador Linux + 13 pruebas unitarias Catch2
-bash /home/guillev/BaofengDM-32UV/OpenRTX-DM32UV/tools/emulador.sh pruebas
+bash tools/emulador.sh pruebas
 
 # Nivel 2: Compilación cruzada C-SKY (genera build_dm32uv/openrtx_dm32uv.bin)
-bash /home/guillev/BaofengDM-32UV/OpenRTX-DM32UV/tools/compilar-dm32uv.sh
+bash tools/compilar-dm32uv.sh
 
 # Nivel 3: Emulación hardware completa dm32uv-qemu (4/4 PASA, pad_conflict=0)
-bash /home/guillev/BaofengDM-32UV/OpenRTX-DM32UV/tests/qemu/correr-todo.sh
+bash tests/qemu/correr-todo.sh
 
 # Flasheo seguro (SOLO tras confirmación explícita del usuario)
-cd /home/guillev/BaofengDM-32UV/OpenRTX-DM32UV && \
-  PYTHONPATH="/home/guillev/BaofengDM-32UV/herramientas/pydeps:${PYTHONPATH:-}" \
-  python3 -u tools/flashear.py --si /dev/ttyUSB0 build_dm32uv/openrtx_dm32uv.bin
+bash tools/instalar-dm32uv.sh build_dm32uv/openrtx_dm32uv.bin /dev/ttyUSB0
 ```
+
+### Git y publicación
+
+- Los commits, etiquetas y releases van **solo a nombre del usuario de GitHub `LW1EXU`** (`81482983+LW1EXU@users.noreply.github.com`), sin herramientas de IA como autoras ni en `Co-Authored-By`. Los avisos de copyright de terceros no se tocan.
+- Hay **un solo repositorio**: este. No crear repositorios aparte para `firmware/` ni `miosix-kernel/`.
+- Para publicar una versión: [`docs/desarrollo/publicar.md`](docs/desarrollo/publicar.md).
 
 ---
 
@@ -66,7 +72,7 @@ cd /home/guillev/BaofengDM-32UV/OpenRTX-DM32UV && \
 
 1. Registrar el paso en `docs/BITACORA.md` ejecutando:
    ```bash
-   bash /home/guillev/BaofengDM-32UV/OpenRTX-DM32UV/tools/registrar-paso.sh \
+   bash tools/registrar-paso.sh \
      --tipo CODE|BUILD|TEST|FLASH|CAMPO|PLAN \
      --version vX.Y \
      --titulo "Resumen corto" \

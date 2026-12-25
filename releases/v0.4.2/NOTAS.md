@@ -7,7 +7,7 @@ Sub-actualización de rendimiento sobre `v0.4.1` que elimina las demoras al entr
 | Archivo | `openrtx-dm32uv-v0.4.2.bin`, 363 896 bytes (89 sectores de 4 KB), se escribe desde `0xC000` |
 | SHA-256 | `3f6413a6fc8b7a853984e506e4f79a66e67d7a181d16c2d105e5a9b00032753e` |
 | Base | etiqueta `v0.4.1` (`693b436`) |
-| Estado | Verificada en los 3 niveles (Catch2 13/13 + 197 aserciones, C-SKY 0 errores, QEMU `modos` + `v042-sat` `pad_conflict=0`); pendiente flasheo y prueba en campo |
+| Estado | Verificada en los 3 niveles (Catch2 13/13 + 197 aserciones, C-SKY 0 errores, QEMU `modos` + `v042-sat` `pad_conflict=0`). Grabada en el radio y usada por LW1EXU sin problemas |
 
 ## Cambios respecto de v0.4.1
 

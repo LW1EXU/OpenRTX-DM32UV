@@ -1,9 +1,10 @@
-# OpenRTX Baofeng DM-32UV — `v0.4.4`
+# v0.4.4: Mejor audio al transmitir en D-Star
 
 **Fecha:** 2026-12-25  
 **Binario:** `openrtx-dm32uv-v0.4.4.bin` (`365 608 B`, 90 sectores de flash)  
 **SHA-256:** `321b15f8d4c59a2b9b323ce21227dd1fec80c9b6a8a61b9343f56e70c68fc462`  
-**Base:** `v0.4.3` (`d7fc5fe`)
+**Base:** `v0.4.3`  
+**Estado:** Grabada en el radio y usada por LW1EXU sin problemas
 
 ## Qué corrige `v0.4.4` (Calidad de audio TX D-Star AMBE-2400)
 

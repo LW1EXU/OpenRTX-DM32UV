@@ -42,25 +42,33 @@ def sha256(datos):
     return hashlib.sha256(datos).hexdigest()
 
 
+def archivo_huellas():
+    """Las huellas del respaldo: las de tools/respaldar.py (huellas.txt, no va a git) si están."""
+    propio = os.path.join(RESPALDO, 'huellas.txt')
+    return propio if os.path.exists(propio) else os.path.join(RESPALDO, 'SHA256SUMS.txt')
+
+
 def huella_anotada(nombre):
-    """La huella de un archivo del respaldo según SHA256SUMS.txt."""
-    with open(os.path.join(RESPALDO, 'SHA256SUMS.txt')) as f:
+    """La huella de un archivo del respaldo según archivo_huellas()."""
+    with open(archivo_huellas()) as f:
         for linea in f:
             partes = linea.split()
             if len(partes) == 2 and partes[1] == nombre:
                 return partes[0].lower()
-    sys.exit('SHA256SUMS.txt no tiene %s' % nombre)
+    sys.exit('%s no tiene %s' % (os.path.basename(archivo_huellas()), nombre))
 
 
 def imagen_original():
     """La aplicación de fábrica: el respaldo desde 0xC000, si sus huellas están bien."""
     nombre = 'program-1.bin'
+    if not os.path.exists(os.path.join(RESPALDO, nombre)):
+        sys.exit('Falta respaldo-radio/%s: sin el respaldo no se puede volver al original' % nombre)
     with open(os.path.join(RESPALDO, nombre), 'rb') as f:
         datos = f.read()
     if len(datos) != PROGRAM_SIZE:
         sys.exit('%s: %d bytes, se esperaba 1 MB' % (nombre, len(datos)))
     if sha256(datos) != huella_anotada(nombre):
-        sys.exit('%s: la huella no coincide con SHA256SUMS.txt; no se usa' % nombre)
+        sys.exit('%s: la huella no coincide con %s; no se usa' % (nombre, os.path.basename(archivo_huellas())))
     return datos[APP_START:], 'firmware de fábrica (respaldo-radio/%s desde 0xC000)' % nombre
 
 

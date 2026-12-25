@@ -35,7 +35,17 @@ if [ -z "$FIRMWARE" ] && [ "$ORIGINAL" -eq 0 ]; then
 fi
 
 echo "== Controlando huellas del respaldo de fábrica =="
-(cd "$PROYECTO/respaldo-radio" && sha256sum -c SHA256SUMS.txt)
+RESPALDO="$PROYECTO/respaldo-radio"
+HUELLAS="SHA256SUMS.txt"
+[ -e "$RESPALDO/huellas.txt" ] && HUELLAS="huellas.txt"
+for f in program-1.bin program-2.bin data-1.bin data-2.bin; do
+    if [ ! -e "$RESPALDO/$f" ]; then
+        echo "Falta respaldo-radio/$f. Sin el respaldo de TU radio no se escribe nada:" >&2
+        echo "  python3 tools/respaldar.py /dev/ttyUSB0      (ver docs/instalar.md)" >&2
+        exit 1
+    fi
+done
+(cd "$RESPALDO" && sha256sum -c "$HUELLAS")
 
 if [ "$REVISAR" -eq 1 ]; then
     if [ "$ORIGINAL" -eq 1 ]; then
