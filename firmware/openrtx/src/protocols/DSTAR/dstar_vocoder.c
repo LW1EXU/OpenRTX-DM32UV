@@ -367,16 +367,24 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
         }
     }
 
-    /* Silence gate: emit standard AMBE silence code (b0 = 124) */
+    /* Silence gate with 120 ms hangover so brief inter-syllable pauses and
+     * plosive closures do not reset decGamma=0 on hardware AMBE-3000 radios. */
     uint32_t meanSq = (uint32_t)(energy / DSTAR_PCM_FRAME);
-    if (meanSq < 1800u) {
-        b[0] = 124u;
-        pack_fields(b, bits);
-        v->encL = 0u;
-        v->encGamma = 0;
-        v->prevPeriod4 = 0u;
-        memcpy(v->inHist, cur + (DSTAR_PCM_FRAME - 96u), 96u * sizeof(int16_t));
-        return;
+    if (meanSq < 900u) {
+        if (v->silRun < 255u)
+            v->silRun++;
+        if (v->silRun >= 6u) {
+            b[0] = 124u;
+            pack_fields(b, bits);
+            v->encL = 0u;
+            v->encGamma = 0;
+            v->prevPeriod4 = 0u;
+            v->prevVoicingMask = 0u;
+            memcpy(v->inHist, cur + (DSTAR_PCM_FRAME - 96u), 96u * sizeof(int16_t));
+            return;
+        }
+    } else {
+        v->silRun = 0u;
     }
 
     /* 2) Normalized autocorrelation pitch estimation at 4 kHz (lags 10..58 -> 20..116 at 8 kHz) */
@@ -417,29 +425,56 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
             c = fast_exp2_q11(diff + (10 * Q11));
         }
         corrTab[lag] = c;
-        if (c > bestCorr) {
+    }
+
+    /* Select strongest local peak with gentle anti-formant bias against very
+     * short lags (< 16 -> > 250 Hz) unless they clearly dominate, preventing
+     * single-frame jumps to F1 resonance on adult voices. */
+    int32_t bestScore = 0;
+    for (int lag = 11; lag <= 57; ++lag) {
+        int32_t c = corrTab[lag];
+        if (c < corrTab[lag - 1] || c < corrTab[lag + 1])
+            continue;
+        int32_t score = (lag < 16) ? ((c * 90) / 100) : c;
+        if (score > bestScore) {
+            bestScore = score;
             bestCorr = c;
             bestLag = lag;
         }
     }
+    if (bestScore == 0) {
+        for (int lag = 10; lag <= 58; ++lag) {
+            if (corrTab[lag] > bestCorr) {
+                bestCorr = corrTab[lag];
+                bestLag = lag;
+            }
+        }
+    }
 
-    /* Octave-doubling guard: prefer half-lag if nearly as strong (within 85%) */
+    /* Octave-doubling guard: only halve lag when half-period correlation is
+     * genuinely equal (>= 95%), avoiding false jumps to 2nd harmonic on male voices. */
     int halfLag = bestLag >> 1;
-    if (halfLag >= 10 && corrTab[halfLag] * 100 >= bestCorr * 85) {
+    if (halfLag >= 10 && corrTab[halfLag] * 100 >= bestCorr * 95) {
         bestLag = halfLag;
         bestCorr = corrTab[halfLag];
+    } else {
+        int thirdLag = bestLag / 3;
+        if (thirdLag >= 10 && corrTab[thirdLag] * 100 >= bestCorr * 96) {
+            bestLag = thirdLag;
+            bestCorr = corrTab[thirdLag];
+        }
     }
-    /* Smooth continuity with previous frame pitch */
+    /* Smooth continuity with previous frame pitch to prevent single-frame octave glitches */
     if (v->prevPeriod4 != 0u) {
         int prevLag = (int)(v->prevPeriod4 / 8u);
         if (prevLag >= 11 && prevLag <= 57) {
             int locBest = prevLag;
-            for (int d = -2; d <= 2; ++d) {
+            for (int d = -4; d <= 4; ++d) {
                 int l = prevLag + d;
                 if (l >= 10 && l <= 58 && corrTab[l] > corrTab[locBest])
                     locBest = l;
             }
-            if (corrTab[locBest] * 100 >= bestCorr * 82) {
+            if (corrTab[locBest] >= 360 && corrTab[locBest] * 100 >= bestCorr * 72) {
                 bestLag = locBest;
                 bestCorr = corrTab[locBest];
             }
@@ -483,10 +518,12 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
     uint32_t power[FFT_HALF];
     rfft256_power(fftIn, power);
 
-    /* 4) Estimate per-harmonic log2 amplitudes & per-band voicing */
+    /* 4) Estimate per-harmonic log2 amplitudes & MBE harmonic-to-valley voicing
+     *    across the 4 AMBE-2400 frequency quartiles (0-1, 1-2, 2-3, 3-4 kHz). */
     int32_t logAmp[DSTAR_MAX_HARM];
-    uint32_t bandPeak[8] = { 0 };
-    uint32_t bandTot[8]  = { 0 };
+    int32_t maxLogAmp = -32 * Q11;
+    uint64_t qHarm[4] = { 0 };
+    uint64_t qVal[4]  = { 0 };
 
     /* Bin spacing in Q8: (w0Val / 2^32) * 256 = w0Val >> 24 (in bins), Q8 = w0Val >> 16 */
     uint32_t stepBinQ8 = w0Val >> 16;
@@ -499,60 +536,113 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
         if (hi < lo) hi = lo;
 
         uint32_t sumP = 1u;
-        uint32_t maxP = 0u;
-        for (int k = lo; k <= hi; ++k) {
+        for (int k = lo; k <= hi; ++k)
             sumP += power[k];
-            if (power[k] > maxP) maxP = power[k];
+
+        /* Measure harmonic-lobe concentration vs inter-harmonic valley energy.
+         * Allow +/-1 bin tracking around centerQ8 so minor pitch quantization
+         * drift at high harmonics (2-4 kHz) does not misclassify vowels as noise. */
+        unsigned q = harm_band(w0Val, l) >> 1;
+        int cBin = (int)((centerQ8 + 128u) >> 8);
+        if (cBin < 1) cBin = 1;
+        if (cBin >= FFT_HALF) cBin = FFT_HALF - 1;
+
+        int pLo = (cBin > lo) ? (cBin - 1) : lo;
+        int pHi = (cBin < hi) ? (cBin + 1) : hi;
+        int kPeak = cBin;
+        uint32_t peakP = power[cBin];
+        for (int k = pLo; k <= pHi; ++k) {
+            if (power[k] > peakP) {
+                peakP = power[k];
+                kPeak = k;
+            }
+        }
+        uint32_t hP = peakP;
+        if (stepBinQ8 >= 768u) {
+            /* Add stronger adjacent bin to capture full Hamming main lobe */
+            uint32_t pL = (kPeak > lo) ? power[kPeak - 1] : 0u;
+            uint32_t pR = (kPeak < hi) ? power[kPeak + 1] : 0u;
+            hP += (pL > pR) ? pL : pR;
+            /* Compare harmonic lobe against valley bin midway to next harmonic */
+            int vBin = (int)((centerQ8 + (stepBinQ8 >> 1) + 128u) >> 8);
+            if (vBin < 1) vBin = 1;
+            if (vBin >= FFT_HALF) vBin = FFT_HALF - 1;
+            /* Avoid colliding with the tracked peak bin if pitch drifted */
+            if (vBin == kPeak && vBin + 1 < FFT_HALF) vBin++;
+            qHarm[q] += hP;
+            qVal[q]  += (uint64_t)power[vBin] + 1u;
+        } else {
+            int vBin = (int)((centerQ8 + (stepBinQ8 >> 1) + 128u) >> 8);
+            if (vBin < 1) vBin = 1;
+            if (vBin >= FFT_HALF) vBin = FFT_HALF - 1;
+            qHarm[q] += hP << 1;
+            qVal[q]  += (uint64_t)power[vBin] + 1u;
         }
 
-        unsigned bd = harm_band(w0Val, l);
-        bandTot[bd]  += sumP;
-        bandPeak[bd] += maxP;
-
-        /* Convert FFT bin power to Q11 log2 amplitude matching standard AMBE-2400
-         * 0 dB unity scale (exact for 200-sample Hamming in 256-pt rfft >> 12),
-         * plus gentle speech-clarity presence boost above 1.2 kHz for ID-51. */
-        int32_t a = (fast_log2_q11(sumP) >> 1) + 2540;
-        if (bd >= 2u)
-            a += (int32_t)(bd - 1u) * (Q11 / 8);
+        /* Exact 0 dB unity calibration for 200-sample Hamming in 256-pt rfft >> 12
+         * (verified: log2(A)*2048 - (fast_log2_q11(sumP) >> 1) == +1736). */
+        int32_t a = (fast_log2_q11(sumP) >> 1) + 1736;
         logAmp[l] = a;
+        if (a > maxLogAmp)
+            maxLogAmp = a;
     }
 
-    /* Choose best voicing pattern b[1] in 0..15 */
+    /* Choose 4-bit voicing mask b[1] in 0..15 (voicing[b1] maps bit 3..0 to
+     * band pairs (0,1), (2,3), (4,5), (6,7)) with mild hysteresis to prevent
+     * 25 Hz frame-to-frame voicing chatter. */
     if (pitched) {
-        uint8_t wantV[8];
-        for (unsigned bd = 0; bd < 8u; ++bd) {
-            /* Voiced if harmonic peaks concentrate > 45% of band power (adjusted by corr) */
-            uint32_t thresh = (bd < 4u) ? 38u : 48u;
-            wantV[bd] = (bandTot[bd] > 0u && (bandPeak[bd] * 100u >= bandTot[bd] * thresh)) ? 1u : 0u;
+        uint8_t mask = 0u;
+        /* Quartile 0 (0-1 kHz): time-domain autocorrelation is measured over 0-1.1 kHz */
+        bool prevQ0 = (v->prevVoicingMask & 8u) != 0u;
+        int32_t corrThresh0 = prevQ0 ? 380 : 440;
+        if (bestCorr >= corrThresh0 ||
+            (bestCorr >= 340 && qHarm[0] >= qVal[0] * (prevQ0 ? 4u : 5u))) {
+            mask |= 8u;
         }
-        unsigned bestMiss = UINT_MAX;
-        for (unsigned vi = 0; vi < 16u; ++vi) {
-            unsigned miss = 0u;
-            for (unsigned bd = 0; bd < 8u; ++bd) {
-                if (voicing[vi][bd] != wantV[bd])
-                    miss += (bd < 4u) ? 2u : 1u;
-            }
-            if (miss < bestMiss) {
-                bestMiss = miss;
-                b[1] = (uint16_t)vi;
-            }
+        /* Quartiles 1..3 (1-4 kHz): harmonic-to-valley spectral contrast.
+         * White noise with +/-1 bin tracking averages qHarm/qVal ~= 2.8..3.3;
+         * voiced speech harmonics exceed 5.5..20+. */
+        static const uint32_t baseThresh[4] = { 4u, 5u, 6u, 7u };
+        for (unsigned q = 1u; q < 4u; ++q) {
+            uint8_t bit = (uint8_t)(8u >> q);
+            uint32_t th = baseThresh[q];
+            if (bestCorr >= 680)
+                th = (th > 4u) ? (th - 1u) : 4u;
+            /* Hysteresis prevents boundary flip-flopping on steady vowels */
+            bool wasV = (v->prevVoicingMask & bit) != 0u;
+            uint32_t numMul = wasV ? 82u : 100u;
+            if (qHarm[q] * 100u >= qVal[q] * th * numMul)
+                mask |= bit;
         }
+        /* Speech physics guard: upper quartile voicing requires low-band periodicity */
+        if ((mask & 8u) == 0u && bestCorr < 520)
+            mask = 0u;
+        b[1] = mask;
+        v->prevVoicingMask = mask;
     } else {
         b[1] = 0u; /* all unvoiced */
+        v->prevVoicingMask = 0u;
     }
 
     /* 5) AMBE-2400 predictive spectral envelope quantization (b[2..8]) */
     int32_t residual[DSTAR_MAX_HARM];
     predict_logm(v->encLogm, v->encL, L, residual);
 
+    /* Floor deep spectral nulls at -30 dB below frame peak so DCT bits stay
+     * focused on audible formants instead of chasing digital silence bins. */
+    int32_t floorAmp = maxLogAmp - (5 * Q11);
     int32_t sumRes = 0;
     for (unsigned l = 0; l < L; ++l) {
         unsigned bd = harm_band(w0Val, l);
-        int32_t a = logAmp[l] - VOICE_GAIN_Q11;
-        if (!voicing[b[1]][bd])
-            a -= noise_gain[b[0]];
-        a = clamp32(a, -8 * Q11, 14 * Q11);
+        int32_t amp = (logAmp[l] < floorAmp) ? floorAmp : logAmp[l];
+        int32_t a = amp - VOICE_GAIN_Q11;
+        if (!voicing[b[1]][bd]) {
+            /* Compensate FFT Hamming ENBW (+3 dB in summed noise bins) before
+             * undoing decoder noise_gain so unvoiced fricatives stay 0 dB unity
+             * and do not push b[2] into saturation. */
+            a = a - (Q11 >> 1) - noise_gain[b[0]];
+        }
+        a = clamp32(a, -6 * Q11, 13 * Q11);
         residual[l] = a - residual[l];
         sumRes += residual[l];
     }

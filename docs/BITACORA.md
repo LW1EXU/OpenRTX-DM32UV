@@ -187,3 +187,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
 - **Verificación:** 89/89 sectores verificados OK en 27 s
 - **Siguiente paso:** Validar en campo Satelites con GPS enganchado (0 jitter, refresco cada 25 min o con '*') y pruebas D-Star.
+
+## PASO #023 | 2026-12-25 04:59:12 -0300 | v0.4.4 | BUILD — Calibración audio TX D-Star AMBE-2400 y micrófono (HPF 79 Hz + AGC RMS)
+
+- **Contexto:** `repo:main@d7fc5fe (8 modificados)` | Binario: `365608 B (sha256:321b15f8d4c5)`
+- **Detalle:** Diagnosticado sobre banco en vivo (0.0% BER en WPSD e ID-51a, maxUs=4000 us) y reproducido en Linux sobre voz real: (1) escala FFT->logAmp exacta (+1736, sin boost +4.5 dB ni sobre-ganancia unvoiced ENBW), bajando saturación b[2]>=62 de 59.4% a 0.9%; (2) detector de sonoridad MBE armónico-vs-valle (+/-1 bin) por cuartiles de 1 kHz con histéresis, subiendo bandas sonoras de 1.78 a 3.46/8 y eliminando el trémolo de 25 Hz; (3) pitch anti-octava (picos locales + sesgo anti-formante + guarda 95% + continuidad +/-4 lags) y hangover de silencio 120 ms antes de b[0]=124; (4) HPF mic 236->79 Hz y AGC por RMS (objetivo ~3400).
+- **Archivos:** dstar_vocoder.h, dstar_vocoder.c, dstar_codec_worker.cpp, dm32uv_dsp_test.cpp, releases/v0.4.4/, docs/{ESTADO_ACTUAL,VERSIONES,BITACORA}.md
+- **Verificación:** Catch2 13/13 OK (dm32uv_dsp_test: 242 assertions en 9 cases) + escucha directa Linux sobre voz real; C-SKY 365 608 B (0 errores); QEMU modos PASA (pad_conflict=0, heap 72632/77688 B).
+- **Siguiente paso:** Esperar confirmación del usuario para flashear releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin y grabar nueva prueba TX en ID-51a.

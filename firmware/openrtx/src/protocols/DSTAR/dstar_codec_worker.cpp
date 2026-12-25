@@ -217,25 +217,42 @@ static void *txWorkerFunc(void *)
         } else if (workerAgc) {
             int32_t raw[DSTAR_PCM_FRAME];
             int32_t peak = 0;
+            uint64_t sumSq = 0u;
             for (size_t i = 0; i < DSTAR_PCM_FRAME; ++i) {
                 int32_t x = dsp_dcBlockFilter(&dcBlk, mic.data[i]);
-                /* ~220 Hz voice HPF removes breath/wind rumble before pitch est */
-                int32_t y = ((hpfPrevY + x - hpfPrevX) * 27) >> 5;
+                /* ~79 Hz voice HPF removes DC/wind rumble while preserving male F0 (95-160 Hz) */
+                int32_t y = ((hpfPrevY + x - hpfPrevX) * 241) >> 8;
                 hpfPrevX = x;
                 hpfPrevY = y;
                 raw[i] = y;
                 int32_t a = (y < 0) ? -y : y;
                 if (a > peak) peak = a;
+                sumSq += static_cast<uint64_t>(y) * static_cast<uint64_t>(y);
             }
+            /* Fast integer RMS of current 20 ms mic frame */
+            uint32_t meanSq = static_cast<uint32_t>(sumSq / DSTAR_PCM_FRAME);
+            uint32_t rms = 0u;
+            uint32_t bit = 1u << 14;
+            while (bit > 0u) {
+                uint32_t t = rms | bit;
+                if (t * t <= meanSq)
+                    rms = t;
+                bit >>= 1;
+            }
+            /* Target AMBE-2400 sweet spot: output RMS ~3400 (b[2] ~48..57, loud
+             * and clear on ID-51a with headroom before b[2]=62 ceiling), plus
+             * peak guard <= 15000. */
+            int32_t outRms  = (static_cast<int32_t>(rms) * static_cast<int32_t>(agcGainQ8)) >> 8;
             int32_t outPeak = (peak * static_cast<int32_t>(agcGainQ8)) >> 8;
-            if (outPeak > 22000) {
-                uint16_t tgt = (peak > 0)
-                    ? static_cast<uint16_t>((18000u * 256u) / static_cast<uint32_t>(peak))
-                    : 256u;
-                if (tgt < 256u) tgt = 256u;
+            if ((outRms > 4200) || (outPeak > 16000)) {
+                uint32_t tgtRms = (rms > 0u) ? ((3400u * 256u) / rms) : 896u;
+                uint32_t tgtPk  = (peak > 0) ? ((13500u * 256u) / static_cast<uint32_t>(peak)) : 896u;
+                uint32_t tgt = (tgtRms < tgtPk) ? tgtRms : tgtPk;
+                if (tgt < 96u)  tgt = 96u;
+                if (tgt > 896u) tgt = 896u;
                 agcGainQ8 = static_cast<uint16_t>((agcGainQ8 + tgt) >> 1);
-            } else if ((peak > 450) && (outPeak < 14000)) {
-                uint16_t nxt = static_cast<uint16_t>(agcGainQ8 + 20u);
+            } else if ((rms > 180u) && (outRms < 2800) && (outPeak < 12000)) {
+                uint16_t nxt = static_cast<uint16_t>(agcGainQ8 + 14u);
                 if (nxt > 896u) nxt = 896u;
                 agcGainQ8 = nxt;
             }

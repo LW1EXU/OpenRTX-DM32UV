@@ -43,6 +43,8 @@ typedef struct {
     int16_t  lpHist[168];    /* 2x decimated 4 kHz LPF history for pitch */
     int16_t  lpBuf[15];      /* 8 kHz anti-alias FIR delay line */
     uint16_t prevPeriod4;
+    uint8_t  prevVoicingMask;
+    uint8_t  silRun;
     int32_t  dcX;
     int32_t  dcY;
 

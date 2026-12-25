@@ -650,6 +650,118 @@ TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 
         REQUIRE(std::string(cap.msg) == "OpenRTX DM-32UV v0.4");
         REQUIRE(cap.gotEnd);
     }
+
+    /* 5) AMBE-2400 vocoder calibration & voicing regression (v0.4.4):
+     *    - Steady 125 Hz harmonic vowel must lock pitch, voice >= 6/8 bands
+     *      without 25 Hz chatter, stay below b[2]=62 saturation ceiling, and
+     *      preserve ~0 dB unity RMS across encode->decode.
+     *    - Unvoiced fricative ('sss') must stay all-unvoiced (b[1]==0) without
+     *      saturating b[2].
+     *    - Brief 40 ms pause must not emit hard silence (b[0]=124) reset, while
+     *      sustained 160 ms silence must emit b[0]=124. */
+    {
+        auto unpackB0B1B2 = [](const uint8_t bits[DSTAR_AMBE_BITS],
+                               uint16_t &b0, uint16_t &b1, uint16_t &b2) {
+            static const uint8_t p0[7] = { 0, 1, 2, 3, 4, 5, 48 };
+            static const uint8_t p1[4] = { 38, 39, 40, 41 };
+            static const uint8_t p2[6] = { 6, 7, 8, 9, 42, 43 };
+            b0 = b1 = b2 = 0u;
+            for (int j = 0; j < 7; ++j) b0 = static_cast<uint16_t>((b0 << 1) | (bits[p0[j]] & 1u));
+            for (int j = 0; j < 4; ++j) b1 = static_cast<uint16_t>((b1 << 1) | (bits[p1[j]] & 1u));
+            for (int j = 0; j < 6; ++j) b2 = static_cast<uint16_t>((b2 << 1) | (bits[p2[j]] & 1u));
+        };
+
+        dstar_vocoder_t enc{}, dec{};
+        dstar_vocoder_init(&enc);
+        dstar_vocoder_init(&dec);
+
+        uint16_t prevB1 = 0u;
+        uint16_t minB2 = 63u, maxB2 = 0u;
+        double steadyInSq = 0.0, steadyOutSq = 0.0;
+        for (int f = 0; f < 10; ++f) {
+            int16_t pcm[DSTAR_PCM_FRAME], out[DSTAR_PCM_FRAME];
+            for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
+                int t = f * 160 + static_cast<int>(n);
+                double ph = 2.0 * M_PI * 125.0 * t / 8000.0;
+                double v = 0.0;
+                for (int h = 1; h <= 28; ++h) {
+                    double freq = 125.0 * h;
+                    double e1 = std::exp(-std::pow((freq - 500.0) / 180.0, 2.0));
+                    double e2 = 0.55 * std::exp(-std::pow((freq - 1500.0) / 260.0, 2.0));
+                    double e3 = 0.25 * std::exp(-std::pow((freq - 2500.0) / 320.0, 2.0));
+                    double amp = 2200.0 * (0.15 + e1 + e2 + e3);
+                    double phi = M_PI * h * h / 28.0;
+                    v += amp * std::sin(h * ph + phi);
+                }
+                if (v > 30000.0) v = 30000.0;
+                if (v < -30000.0) v = -30000.0;
+                pcm[n] = static_cast<int16_t>(v);
+            }
+            uint8_t bits[DSTAR_AMBE_BITS];
+            dstar_vocoder_encode(&enc, pcm, bits);
+            dstar_vocoder_decode(&dec, bits, out);
+
+            uint16_t b0 = 0, b1 = 0, b2 = 0;
+            unpackB0B1B2(bits, b0, b1, b2);
+            if (f >= 4) {
+                REQUIRE(b0 >= 77u);
+                REQUIRE(b0 <= 81u);
+                /* At least 3 of 4 frequency quartiles (6/8 bands) voiced, stable across frames */
+                REQUIRE((b1 & 0x0Eu) == 0x0Eu);
+                if (f > 4)
+                    REQUIRE(b1 == prevB1);
+                prevB1 = b1;
+                if (b2 < minB2) minB2 = b2;
+                if (b2 > maxB2) maxB2 = b2;
+                for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
+                    steadyInSq  += static_cast<double>(pcm[n]) * pcm[n];
+                    steadyOutSq += static_cast<double>(out[n]) * out[n];
+                }
+            }
+        }
+        REQUIRE(minB2 >= 40u);
+        REQUIRE(maxB2 <= 59u);
+        REQUIRE(static_cast<unsigned>(maxB2 - minB2) <= 4u);
+        double ratio = std::sqrt(steadyOutSq / steadyInSq);
+        REQUIRE(ratio >= 0.70);
+        REQUIRE(ratio <= 1.35);
+
+        /* Silence hangover: 2 silent frames (40 ms) stay active; 8 silent frames (160 ms) emit b0=124 */
+        int16_t zeroPcm[DSTAR_PCM_FRAME] = { 0 };
+        uint8_t silBits[DSTAR_AMBE_BITS];
+        uint16_t sb0 = 0, sb1 = 0, sb2 = 0;
+        for (int s = 0; s < 2; ++s) {
+            dstar_vocoder_encode(&enc, zeroPcm, silBits);
+            unpackB0B1B2(silBits, sb0, sb1, sb2);
+            REQUIRE(sb0 < 120u);
+        }
+        for (int s = 0; s < 6; ++s)
+            dstar_vocoder_encode(&enc, zeroPcm, silBits);
+        unpackB0B1B2(silBits, sb0, sb1, sb2);
+        REQUIRE(sb0 == 124u);
+
+        /* Unvoiced fricative ('sss'): b1 == 0 and b2 below saturation */
+        dstar_vocoder_init(&enc);
+        uint32_t rng = 0xCAFEBABEu;
+        int32_t prevN = 0;
+        for (int f = 0; f < 6; ++f) {
+            int16_t pcm[DSTAR_PCM_FRAME];
+            for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
+                rng = rng * 1664525u + 1013904223u;
+                int32_t w = (static_cast<int32_t>(rng >> 16) - 32768) >> 3;
+                pcm[n] = static_cast<int16_t>(w - prevN);
+                prevN = w;
+            }
+            uint8_t bits[DSTAR_AMBE_BITS];
+            dstar_vocoder_encode(&enc, pcm, bits);
+            uint16_t b0 = 0, b1 = 0, b2 = 0;
+            unpackB0B1B2(bits, b0, b1, b2);
+            if (f >= 3) {
+                REQUIRE(b1 == 0u);
+                REQUIRE(b2 <= 59u);
+            }
+        }
+    }
 }
 
 TEST_CASE("Satellite SGP4 propagator, Doppler shift, 24h pass predictor, Grid & SatStore",
