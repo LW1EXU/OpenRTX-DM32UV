@@ -870,10 +870,10 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
     }
     for (unsigned q = 0u; pitched && q < 4u; ++q) {
         uint8_t bit = (uint8_t)(8u >> q);
-        /* 0.42, times or over 1.2 by the previous decision; half that when quiet.
-         * Matches the voicing of frames made by commercial AMBE chips
-         * (tests/dstar/banco.py); a looser threshold makes speech buzz. */
-        uint32_t th = (v->prevVoicingMask & bit) ? 129u : 90u;
+        /* 0.62, times or over 1.14 by the previous decision; half that when quiet.
+         * Live speech coded by an IC-705 is voiced in every band of nearly all
+         * its vowels; a tighter threshold leaves noise in them. */
+        uint32_t th = (v->prevVoicingMask & bit) ? 182u : 140u;
         th = (th * (256u + (uint32_t)quiet)) >> 9;
         if ((qe[q] << 8) < qn[q] * th)
             b[1] |= bit;

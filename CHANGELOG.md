@@ -24,6 +24,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - **D-Star, audio al transmitir (falta probarlo en el radio):** codificador de voz nuevo. En las pruebas en la PC la voz
   sale mucho más clara que con la v0.4.4 (PESQ 2,95 contra 2,16). Ya no se cortan las palabras en las pausas y el
   micrófono arranca sin golpe.
+- **D-Star, voz tapada en otros equipos (falta probarlo en el radio):** ahora se realzan los agudos antes de codificar,
+  como hace un IC-705, y las vocales salen con menos ruido.
 - `tools/instalar-dm32uv.ps1` fallaba al buscar la última versión por el nombre `v0.2.0-alpha.1`.
 - Rutas fijas de otras PC en `AGENTS.md` y en los scripts de compilación.
 

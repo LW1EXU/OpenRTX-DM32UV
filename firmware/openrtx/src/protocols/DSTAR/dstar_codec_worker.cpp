@@ -203,8 +203,9 @@ static void *txWorkerFunc(void *)
     dsp_resetState(dcBlk);
     int32_t hpfPrevX = 0;
     int32_t hpfPrevY = 0;
-    uint16_t agcGainQ8 = 512u;
-    int32_t agcPrevQ8 = 512;
+    int32_t emphPrev = 0;
+    uint16_t agcGainQ8 = 1024u;
+    int32_t agcPrevQ8 = 1024;
     uint32_t tonePhase = 0u;
     uint32_t micFrames = 0u;
 
@@ -247,10 +248,15 @@ static void *txWorkerFunc(void *)
                 int32_t y = ((hpfPrevY + x - hpfPrevX) * 241) >> 8;
                 hpfPrevX = x;
                 hpfPrevY = y;
-                raw[i] = y;
-                int32_t a = (y < 0) ? -y : y;
+                /* Treble lift, y[n] - 0.9 y[n-1]: D-STAR radios send speech this
+                 * way and it sounds muffled on them without it. The curve comes
+                 * from one voice coded by an IC-705 and through our microphone. */
+                int32_t e = y - ((emphPrev * 230) >> 8);
+                emphPrev = y;
+                raw[i] = e;
+                int32_t a = (e < 0) ? -e : e;
                 if (a > peak) peak = a;
-                sumSq += static_cast<uint64_t>(y) * static_cast<uint64_t>(y);
+                sumSq += static_cast<uint64_t>(a) * static_cast<uint64_t>(a);
             }
             /* Fast integer RMS of current 20 ms mic frame */
             uint32_t meanSq = static_cast<uint32_t>(sumSq / DSTAR_PCM_FRAME);
@@ -268,15 +274,15 @@ static void *txWorkerFunc(void *)
             if (settling) {
                 /* hold the gain */
             } else if ((outRms > 4200) || (outPeak > 16000)) {
-                uint32_t tgtRms = (rms > 0u) ? ((3400u * 256u) / rms) : 896u;
-                uint32_t tgtPk  = (peak > 0) ? ((13500u * 256u) / static_cast<uint32_t>(peak)) : 896u;
+                uint32_t tgtRms = (rms > 0u) ? ((3400u * 256u) / rms) : 2048u;
+                uint32_t tgtPk  = (peak > 0) ? ((13500u * 256u) / static_cast<uint32_t>(peak)) : 2048u;
                 uint32_t tgt = (tgtRms < tgtPk) ? tgtRms : tgtPk;
                 if (tgt < 96u)  tgt = 96u;
-                if (tgt > 896u) tgt = 896u;
+                if (tgt > 2048u) tgt = 2048u;
                 agcGainQ8 = static_cast<uint16_t>((agcGainQ8 + tgt) >> 1);
-            } else if ((rms > 180u) && (outRms < 2800) && (outPeak < 12000)) {
-                uint16_t nxt = static_cast<uint16_t>(agcGainQ8 + 14u);
-                if (nxt > 896u) nxt = 896u;
+            } else if ((rms > 80u) && (outRms < 2800) && (outPeak < 12000)) {
+                uint16_t nxt = static_cast<uint16_t>(agcGainQ8 + 28u);
+                if (nxt > 2048u) nxt = 2048u;
                 agcGainQ8 = nxt;
             }
             /* Glide to the new gain: a step every 20 ms is heard as roughness */

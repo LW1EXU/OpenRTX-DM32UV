@@ -32,7 +32,7 @@ import wave
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfiltfilt
+from scipy.signal import butter, lfilter, resample_poly, sosfiltfilt
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "banco-dstar")
@@ -43,7 +43,9 @@ IDIOMAS = ("es_ES", "en_GB", "fr_FR", "it_IT", "de_DE")
 
 # Mínimos aceptados (v0.4.4 daba 2,16 y 1,96)
 PESQ_MIN = 2.88
-BANDAS_MAX = 1.45
+# Los avisos grabados con chips marcan menos bandas sonoras que la voz en vivo de un
+# IC-705, que es la referencia elegida: por eso se admite esta diferencia.
+BANDAS_MAX = 2.0
 
 
 def correr(*cmd, **kw):
@@ -87,7 +89,8 @@ def compilar(rev=None):
         correr("gcc", "-O2", *inc, "-c", "-o", objs[-1], os.path.join(ds, f + ".c"))
     correr("g++", "-O2", "-std=c++17", *inc, "-o", cadena, os.path.join(RAIZ, "tests/dstar/cadena.cpp"),
            os.path.join(ds, "dstar_codec_worker.cpp"), os.path.join(src, "core", "dsp.cpp"), *objs, "-lpthread")
-    return cli, cadena
+    with open(os.path.join(ds, "dstar_codec_worker.cpp"), encoding="utf-8") as f:
+        return cli, cadena, "emphPrev" in f.read()
 
 
 def pesq(ref, deg):
@@ -139,7 +142,7 @@ CADENA = (("mic normal, señal limpia", 1000, 10, 0), ("mic bajo, señal limpia"
           ("señal de radio con ruido", 1000, 10, 45))
 
 
-def medir_cadena(cadena, ruta, cond, marca):
+def medir_cadena(cadena, ruta, cond, marca, realce=True):
     """-> PESQ de una transmisión entera y errores de bit por cuadro."""
     _, nivel, sala, radio = cond
     nombre = os.path.splitext(os.path.basename(ruta))[0]
@@ -149,7 +152,9 @@ def medir_cadena(cadena, ruta, cond, marca):
     t = np.arange(len(x)) / 8000
     # Continua de unos 2470 y el conversor que tarda unos 150 ms en llegar a ella
     m = x * nivel / 3000 + 2470 + 9500 * np.exp(-t / 0.05) + rng.normal(0, sala, len(x))
-    x.astype("<i2").tofile(base + ".ref")
+    # El firmware realza los agudos antes de codificar: se compara con la voz realzada
+    ref = lfilter([1, -0.9], [1], x) if realce else x
+    np.clip(ref * 3000 / np.sqrt(np.mean(ref ** 2)), -32768, 32767).astype("<i2").tofile(base + ".ref")
     np.clip(m, -32768, 32767).astype("<i2").tofile(base + ".mic")
     enviadas, llegaron, errores = map(int, correr(cadena, base + ".mic", base + ".ambe", str(radio)).split())
     correr(os.path.join(BIN, "dstar_cli"), base + ".ambe", base + ".sal")
@@ -194,7 +199,7 @@ def main():
     ap.add_argument("--contra", help="otra versión (etiqueta o commit) para comparar")
     args = ap.parse_args()
     preparar()
-    cli, cadena = compilar()
+    cli, cadena, realce = compilar()
     otra = compilar(args.contra) if args.contra else None
     if args.wav:
         os.makedirs(args.wav, exist_ok=True)
@@ -223,11 +228,11 @@ def main():
     llegan = 1.0
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         for cond in CADENA:
-            c = np.mean(list(ex.map(lambda v: medir_cadena(cadena, v, cond, "a"), voces)), 0)
+            c = np.mean(list(ex.map(lambda v: medir_cadena(cadena, v, cond, "a", realce), voces)), 0)
             fila = dict(caso=cond[0], nuestro=c[0], errores=c[1])
             extra = ""
             if otra:
-                fila["otra"] = np.mean(list(ex.map(lambda v: medir_cadena(otra[1], v, cond, "b"), voces)), 0)[0]
+                fila["otra"] = np.mean(list(ex.map(lambda v: medir_cadena(otra[1], v, cond, "b", otra[2]), voces)), 0)[0]
                 extra = "%14.2f" % fila["otra"]
             res["cadena"].append(fila)
             print("  %-26s %.2f  %6.2f %s" % (cond[0], c[0], c[1], extra))

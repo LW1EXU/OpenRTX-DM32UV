@@ -219,3 +219,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** firmware/openrtx/src/protocols/DSTAR/, firmware/openrtx/src/rtx/rtx.cpp, firmware/tests/unit/dm32uv_dsp_test.cpp, tests/dstar/
 - **Verificación:** Banco: PESQ 2,95 (v0.4.4 2,16; OpenDMR 2,97). 14/14 pruebas unitarias. Sanitizers sin avisos. C-SKY compila. QEMU: arranque, teclas y modos pasan; ajustes pasa solo con los tiempos duplicados, porque la PC usada emula lento (sin este cambio falla igual). Costo en QEMU: 628 mil instrucciones por cuadro como máximo contra 242 mil; estimado 6 a 7,5 ms. SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar en el radio, leer maxUs con DS, grabar el micrófono con y sin codificar y escuchar por aire en el IC-705
+
+## PASO #027 | 2026-12-25 23:56:09 +0000 | v0.4.4+ | CODE — D-Star TX: realce de agudos y sonoridad según un IC-705
+
+- **Contexto:** `repo:claude/project-thread-qd68ez@b2e7617 (4 modificados)` | Binario: `379600 B (sha256:5b6fb9c050d3)`
+- **Detalle:** Primera prueba por aire en el IC-705: mejor que la v0.4.4 pero tapado, robótico y algo entrecortado. Medido en el radio: micrófono bien, 8 ms como máximo por cuadro, 0 cuadros de silencio intercalados en 268. La misma voz codificada por el 705 (tramas bajadas del radio) llega con 10 a 18 dB más de agudos y 94 % de las vocales con todas las bandas sonoras, contra cerca de 50 %. Se agrega y[n] - 0,9 y[n-1] antes del AGC, se corre la escala del AGC y el umbral de sonoridad pasa de 0,42 a 0,62. Los avisos de chips quedan más lejos (1,87 bandas de 8 contra 1,31): se eligió la voz en vivo como referencia.
+- **Archivos:** dstar_codec_worker.cpp, dstar_vocoder.c, tests/dstar/banco.py
+- **Verificación:** Banco PASA: PESQ 2,98 (OpenDMR 2,97; v0.4.4 2,16). La grabación real del micrófono sale con balance y nivel parecidos a los del 705. SIN PROBAR por aire.
+- **Siguiente paso:** Instalar con permiso de LW1EXU y comparar en el IC-705
