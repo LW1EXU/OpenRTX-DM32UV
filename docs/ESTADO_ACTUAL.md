@@ -1,8 +1,7 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
 **Última actualización:** 2026-12-25  
-**Versión actual en `main`:** **`v0.4.2`** (`openrtx-dm32uv-v0.4.2.bin`, `363 896 B`, `SHA-256: 3f6413a6fc8b7a85...`, verificada en los 3 niveles, lista para flashear).  
-**Versión flasheada actualmente en el handy:** `v0.4.1` (`693b436`, pendiente subir `v0.4.2` tras confirmación).  
+**Versión actual en `main` y flasheada en el handy:** **`v0.4.2`** (`openrtx-dm32uv-v0.4.2.bin`, `363 896 B`, `SHA-256: 3f6413a6fc8b7a85...`, `89/89` sectores verificados en 28 s, pendiente validación en campo).  
 **Versión de referencia confirmada en campo:** `v0.3.1` (`f03b289`, APRS DDS 32 + banco por cable).  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
