@@ -20,7 +20,7 @@ Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0
 | `v0.4.1` | flasheada en handy | SGP4 precisión Vallado (`A3OVK2`), predictor 48 h (paso seguro + bisección 12 iter + pase en descenso + MEO), orden estricto por próximo pase + cuenta regresiva en vivo + `Pass HH:MM-HH:MM`, TLEs reales CelesTrak + guarda `NO RTC!` | etiqueta `v0.4.1`, `releases/v0.4.1/` |
 | `v0.4.2` | flasheada en handy | Menú Satélites instantáneo: caché completa de 1 h (lista + `sat_pass_t`/arco), apertura y retorno `ESC` en 0 ms, `sgp4_sin_el_fast` (~10× más rápido en C-SKY sin FPU) y deduplicación por NORAD | etiqueta `v0.4.2`, `releases/v0.4.2/` |
 | `v0.4.3` | flasheada en handy | Fix jitter GPS en Satélites: enclavamiento GPS anti-jitter + actualización automática de ubicación/pases cada **25 min** + actualización manual con `*` | etiqueta `v0.4.3`, `releases/v0.4.3/` |
-| **`v0.4.4`** | **verificada (actual en `main`)** | Calibración audio TX D-Star AMBE-2400: escala 0 dB `logAmp` sin saturación `b[2]=62`, detector voicing armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC por RMS | etiqueta `v0.4.4`, `releases/v0.4.4/` |
+| **`v0.4.4`** | **flasheada en handy (actual en `main`)** | Calibración audio TX D-Star AMBE-2400: escala 0 dB `logAmp` sin saturación `b[2]=62`, detector voicing armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC por RMS | etiqueta `v0.4.4`, `releases/v0.4.4/` |
 | `v0.4.5+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
 | `v0.5.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
 

@@ -195,3 +195,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** dstar_vocoder.h, dstar_vocoder.c, dstar_codec_worker.cpp, dm32uv_dsp_test.cpp, releases/v0.4.4/, docs/{ESTADO_ACTUAL,VERSIONES,BITACORA}.md
 - **Verificación:** Catch2 13/13 OK (dm32uv_dsp_test: 242 assertions en 9 cases) + escucha directa Linux sobre voz real; C-SKY 365 608 B (0 errores); QEMU modos PASA (pad_conflict=0, heap 72632/77688 B).
 - **Siguiente paso:** Esperar confirmación del usuario para flashear releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin y grabar nueva prueba TX en ID-51a.
+
+## PASO #024 | 2026-12-25 05:04:52 -0300 | v0.4.4 | FLASH — Flash v0.4.4 en DM-32UV (/dev/ttyUSB0)
+
+- **Contexto:** `repo:main@607155d (4 modificados)` | Binario: `365608 B (sha256:321b15f8d4c5)`
+- **Detalle:** Flasheado releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin (365 608 B, SHA-256 321b15f8d4c59a2b...). 87 sectores escritos, 90/90 verificados idénticos en 27 s.
+- **Archivos:** docs/{ESTADO_ACTUAL,VERSIONES,BITACORA}.md
+- **Verificación:** 87 sectors written, all 90 the same as the file, 27 s
+- **Siguiente paso:** Grabar nueva prueba OpenRTX v0.4.4 TX -> ID-51a RX y chequear maxUs en DS.
