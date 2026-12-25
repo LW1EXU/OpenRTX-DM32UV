@@ -1,9 +1,90 @@
 # Registro de cambios
 
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones según
-[docs/flujo-de-trabajo.md](docs/flujo-de-trabajo.md).
+[docs/desarrollo/publicar.md](docs/desarrollo/publicar.md).
 
 ## [Sin publicar]
+
+### Proyecto
+
+- README, guía de instalación, manual de uso y guía de publicación nuevos. Documentación técnica en `docs/desarrollo/` y
+  documentos viejos en `docs/historial/`.
+- `tools/respaldar.py`: respaldo del radio antes de instalar. Hasta ahora el instalador solo aceptaba el respaldo del
+  radio de LW1EXU, así que nadie más podía usarlo.
+- `tools/publicar-release.sh`: publica una versión preparada en `releases/`.
+- `LICENSE` en la raíz (GPL-3.0).
+
+### Corregido
+
+- `tools/instalar-dm32uv.ps1` fallaba al buscar la última versión por el nombre `v0.2.0-alpha.1`.
+- Rutas fijas de otras PC en `AGENTS.md` y en los scripts de compilación.
+
+## [0.4.4] - 2026-12-25
+
+### Corregido
+
+- **D-Star, audio al transmitir:** ganancia del vocoder calibrada (antes saturaba y sonaba metálico), mejor detección de
+  voz y de tono, y pausas sin cortes.
+- **Micrófono:** se conservan los graves de la voz y la ganancia se ajusta sola según el nivel.
+
+## [0.4.3] - 2026-12-25
+
+### Corregido
+
+- **Satélites:** las pequeñas variaciones del GPS ya no obligan a recalcular los pases. La posición se actualiza cada 25
+  minutos, o a mano con `*`.
+
+## [0.4.2] - 2026-12-25
+
+### Cambiado
+
+- **Satélites:** el menú abre al instante. Los pases se calculan una vez y se guardan, con un cálculo unas 10 veces más
+  rápido.
+
+## [0.4.1] - 2026-12-25
+
+### Corregido
+
+- **Satélites:** error en el cálculo de órbitas y pases que se podían saltear.
+
+### Agregado
+
+- Lista ordenada por próximo pase, a 48 horas, con cuenta regresiva.
+- Datos orbitales reales de CelesTrak precargados.
+
+## [0.4.0] - 2026-12-25
+
+### Agregado
+
+- **Satélites** (`Menu → Satellites`): pases, radar, corrección Doppler, subtono y baliza APRS por la ISS.
+- `tools/satelites-keps.py`: carga por cable los datos orbitales, la hora y la ubicación.
+
+### Cambiado
+
+- **D-Star** reescrito por completo bajo GPL-3.0, con el vocoder en su propio hilo.
+
+## [0.3.2] - 2026-12-24
+
+### Corregido
+
+- El transceptor podía quedar dormido al salir del ahorro de energía.
+- Al cambiar de modo durante una llamada quedaban trabados la doble escucha y el indicador de recepción.
+- Teclas perdidas y saltos del cursor en los menús.
+
+### Agregado
+
+- Cambio de frecuencia sin cortes, base de la corrección Doppler.
+
+## [0.3.1] - 2026-12-13
+
+### Corregido
+
+- **APRS TX:** nivel del tono de 66 a 32. Con demasiada desviación, los receptores de filtro angosto decodificaban
+  alrededor de 3 de cada 20 balizas.
+
+### Agregado
+
+- Modo banco por cable para pruebas de APRS. Detalle en `releases/v0.3.1/NOTAS.md`.
 
 ## [0.3.0] - 2026-12-13 (iteración v4 — monorepo unificado)
 

@@ -1,6 +1,11 @@
 # 0004. Licencias y D-Star aislado
 
-Fecha: 2026-12-12. Estado: aceptada.
+Fecha: 2026-12-12. Estado: aceptada, reemplazada en parte.
+
+> **Actualización.** Desde la v0.2.0-alpha.1 el firmware no usa el traductor AMBE de OpenDMR. Desde la
+> v0.4.0 usa una implementación propia en punto fijo, GPL-3.0, con tablas ISC de mbelib, en
+> `firmware/openrtx/src/protocols/DSTAR/`, y el proyecto se
+> publica con D-Star incluido. Lo que sigue es la decisión original.
 
 ## Contexto
 

@@ -1,79 +1,105 @@
-# OpenRTX-DM32UV
+# OpenRTX para el Baofeng DM-32UV
 
-Firmware **OpenRTX** para el **Baofeng DM-32UV** (SoC **HR_C7000 / CK803S** + transceiver **FD6818** + GPS **ATGM336H**) en **un único repositorio autocontenido** con soporte para **FM analógico + M17 + D-Star** (más APRS sobre FM y recepción AM Banda Aérea 108–136 MHz; **sin DMR**), manteniendo la interfaz original de OpenRTX y licencia **GPL-3.0-or-later**.
+Firmware libre para el handy **Baofeng DM-32UV**, basado en [OpenRTX](https://github.com/OpenRTX/OpenRTX). Reemplaza al
+firmware de fábrica y agrega **M17** y **D-Star** a la FM de siempre, con APRS, GPS y seguimiento de satélites. No
+incluye DMR.
 
-Base técnica: port de OpenRTX para Ailunce HD2 (HR_C7000 + Miosix v3, PR #609) combinado con drivers abiertos para FD6818 / calibración de fábrica (MIT, RadioFoundry), vocoder Codec 2 3200 punto fijo (LGPL-2.1) y stack/vocoder D-Star AMBE 2400 punto fijo (GPL-3.0). 100% código abierto compatible con GPL-3.0.
+![Pantallas de FM, M17, D-Star, doble escucha y menú de macros](docs/img/pantallas.png)
 
-## Estado actual — `v0.3.0` (iteración v4)
+**[Descargar la última versión](https://github.com/LW1EXU/OpenRTX-DM32UV/releases)** ·
+**[Cómo instalarlo](docs/instalar.md)** · **[Manual de uso](docs/manual.md)** · **[Cambios](CHANGELOG.md)**
 
-- **Monorepo unificado:** `firmware/`, `miosix-kernel/`, `tools/`, `tests/`, `docs/` y `releases/` viven en un único repositorio (`git clone` directo, sin submódulos).
-- **Compilado, verificado en 3 niveles y flasheado en el DM-32UV:** **75/75 sectores** desde `0xC000`, **305 120 B** (~298 KB de 976 KB), **93 112 B** de heap libre al arrancar, `pad_conflict=0`.
-- **Modos de radio:**
-  - **FM analógico:** 12.5/25 kHz, CTCSS/DCS, tono 1750 Hz, DTMF, Dual Watch, **9 niveles calibrados de potencia (`50 mW, 100 mW, 250 mW, 500 mW, 1 W, 2.5 W, 5 W, 8 W, 10 W`)**, TOT, BCL, Key/Roger/Alert Beep.
-  - **APRS sobre FM:** TX limpio por FD6818 Hardware Tone1 DDS con `TX Delay 0–1000 ms` + **SmartBeaconing**; RX Bell 202 por ruta I/Q directa `FD6818_MODE_DMR` → discriminador plano 8 kHz `HR_C7000` + diagnóstico en vivo `AF: L: F: E:` en `Menu → APRS`.
-  - **D-Star DV (RX/TX):** AMBE 2400 punto fijo con AGC TX Q8 + PLC RX, control de reflectores en equipo (`RPT1`/`RPT2` col. 8).
-  - **M17 (RX/TX):** motores seleccionables `FM-RAM` wideband RRC y `HW 4FSK`, polaridad independiente, RX `SoftDemod8k` + `SoftViterbi`, Codec 2 3200 punto fijo y menú de reflectores.
-  - **GPS `ATGM336H`:** NMEA por UART1, hora RTC, **locator Maidenhead de 6 caracteres** (`Grid: GF05tj`) y alimentación a SmartBeaconing.
-  - **AM Banda Aérea (108–136 MHz, solo RX):** `CONFIG_AM_RX=1` con AGC de 42 pasos, badge `AM AIR [RX]` y bloqueo estricto de TX fuera de bandas de radioaficionados.
-- **Verificación:** **13/13** tests unitarios Catch2 en Linux, compilación C-SKY limpia (0 errores) y **4/4 PASA** en `dm32uv-qemu` (`arranque`, `teclas`, `ajustes`, `modos`).
+> [!WARNING]
+> Es un proyecto experimental de un radioaficionado, sin garantía. Hacé el respaldo de tu radio antes de instalar: tiene
+> la calibración de fábrica de tu equipo, y no se recupera de otro lado. Para transmitir necesitás licencia de
+> radioaficionado.
 
-Ver notas completas en [releases/v0.3.0/NOTAS.md](releases/v0.3.0/NOTAS.md) e historial completo de todas las versiones en [CHANGELOG.md](CHANGELOG.md).
+## Qué funciona
 
-## Estructura del repositorio
+Versión recomendada: **v0.4.4**. Está en uso en el radio de LW1EXU.
 
-| Ruta | Contenido |
-|---|---|
-| `firmware/` | Código fuente OpenRTX con target `DM-32UV` (FM, M17, D-Star, APRS, GPS, AM Airband) |
-| `miosix-kernel/` | Kernel Miosix v3 con soporte de placa `hrc7000_dm32uv` |
-| `tools/` | Scripts de compilación, emulación PC/QEMU, flasheo seguro y bitácora (`registrar-paso.sh`) |
-| `tests/` | Suite automática de `dm32uv-qemu` y checklist de pruebas en hardware |
-| `releases/` | Binarios verificados (`.bin`), `SHA256SUMS.txt`, capturas de QEMU y notas |
-| `docs/` | `ESTADO_ACTUAL.md`, `BITACORA.md`, planes, mapa de hardware y decisiones |
-| `respaldo-radio/` | Carpeta local para el respaldo de fábrica (**excluida de git por seguridad**) |
+- **FM:** 12,5 y 25 kHz, CTCSS, tono de 1750 Hz y DTMF.
+- **M17:** transmisión y recepción, con reflectores.
+- **D-Star:** transmisión y recepción de voz, con repetidoras y reflectores.
+- **Satélites:** próximos pases, radar, corrección Doppler y baliza APRS por la ISS.
+- **APRS** sobre FM: balizas manuales, por tiempo o según el movimiento, y lista de estaciones recibidas.
+- **Banda aérea** en AM, de 108 a 136 MHz, solo recepción.
+- **GPS** con localizador Maidenhead.
+- **Doble escucha**, 9 niveles de potencia (50 mW a 10 W) y límite de tiempo de transmisión.
 
-## Uso rápido (Linux / WSL2)
+Todavía no están la radio FM comercial, el escáner ni la lectura de los canales cargados con el programa de Baofeng.
+
+La transmisión está limitada a 144–148 MHz y 420–450 MHz.
+
+## Instalarlo en tu handy
+
+Necesitás el cable de programación USB del equipo (chip CH340), una PC con Linux o Windows y Python 3. La
+[guía completa](docs/instalar.md) explica cada paso, los controladores y qué hacer si algo falla. En resumen, en Linux:
 
 ```bash
-# Clonar el repositorio único completo (sin submódulos)
 git clone https://github.com/LW1EXU/OpenRTX-DM32UV.git
 cd OpenRTX-DM32UV
+python3 -m pip install pyserial
 
-# Nivel 1: emulador en PC y 13 pruebas unitarias Catch2
-bash tools/emulador.sh pruebas
+# 1. Respaldo de tu radio (solo lee; unos 25 minutos)
+python3 tools/respaldar.py /dev/ttyUSB0
 
-# Nivel 2: compilar binario del DM-32UV
-bash tools/compilar-dm32uv.sh
+# 2. Control previo, sin tocar el radio
+bash tools/instalar-dm32uv.sh --revisar releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin
 
-# Nivel 3: correr toda la suite en dm32uv-qemu
-bash tests/qemu/correr-todo.sh
-
-# Control pre-flasheo (no toca el radio)
-bash tools/instalar-dm32uv.sh --revisar
-
-# Flashear por /dev/ttyUSB0 (radio apagado; encender sin teclas cuando lo pida)
-bash tools/instalar-dm32uv.sh
+# 3. Instalación (menos de un minuto)
+bash tools/instalar-dm32uv.sh releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin
 ```
 
-## Operación básica en el handy
+En Windows, los pasos 1 y 3 son:
 
-- **Cambiar de modo (`FM → M17 → DSTR → FM`):** mantener **SK1** (~1 s) para enganchar el Macro Menu, pulsar **`5`** y luego **SK1** corta para salir.
-- **Potencia (`50 mW .. 10 W`):** tecla **`6`** dentro del Macro Menu o `Menu → Settings → Radio → Power`.
-- **Dual Watch:** tecla **`0`** dentro del Macro Menu.
-- **Reflectores (M17 / D-Star):** tecla **`#`** en pantalla principal o Macro Menu teclas `1`/`2`.
-- **APRS / GPS / Radio / Info:** `Menu (Verde) → APRS / GPS / Settings / Info` (muestra `PA DAC`).
+```powershell
+py tools\respaldar.py COM6
+powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1
+```
 
-## Reglas de seguridad
+Para volver al firmware de fábrica se usa el mismo instalador con `--original` (Linux) o `-Original` (Windows).
 
-- El flasheador escribe **solo desde `0xC000`**; el bootloader de Baofeng (`0x000000–0x00BFFF`) nunca se toca.
-- La memoria de datos solo admite escritura dentro de `0xFE0000–0xFEFFFF`; la calibración de fábrica (`0xA7000`) es estrictamente solo lectura.
-- Volver al firmware de fábrica en cualquier momento: `bash tools/instalar-dm32uv.sh --original` (requiere el respaldo local en `respaldo-radio/`).
+## Cómo funciona
 
-## Documentación y continuidad
+El DM-32UV tiene un procesador HR_C7000, un transceptor FD6818 y un GPS ATGM336H. El proyecto junta tres piezas:
 
-- [AGENTS.md — Reglas y protocolo de continuidad](AGENTS.md)
-- [Estado actual vivo del proyecto](docs/ESTADO_ACTUAL.md)
-- [Bitácora cronológica paso a paso](docs/BITACORA.md)
-- [Registro de cambios por versión](CHANGELOG.md)
-- [Cómo continuar en otra PC](docs/CONTINUAR.md)
-- [Mapa de hardware DM-32UV](docs/hardware.md)
-- [Decisiones de diseño](docs/decisiones/)
+1. **OpenRTX** (`firmware/`): la interfaz, los modos de radio y los controladores de este equipo.
+2. **Miosix** (`miosix-kernel/`): el sistema operativo de tiempo real sobre el que corre.
+3. **El instalador** (`tools/`): escribe el firmware por el cable y después lo relee para compararlo.
+
+El instalador escribe solo a partir de la dirección `0xC000`. El arranque de Baofeng, que está antes, no se toca, y por
+eso se puede volver a instalar aunque una versión no arranque. El firmware guarda sus ajustes en una zona propia de la
+memoria de datos y nunca escribe sobre la calibración de fábrica. Más detalle en el
+[mapa de hardware](docs/desarrollo/hardware.md).
+
+## Qué hay en cada carpeta
+
+| Carpeta | Contenido |
+|---|---|
+| [`docs/`](docs/LEEME.md) | Guías de instalación y uso, y documentación técnica |
+| [`releases/`](releases/LEEME.md) | Cada versión publicada: binario, huella y notas |
+| `tools/` | Respaldo, instalación, compilación y publicación |
+| `firmware/` | Código de OpenRTX con el DM-32UV agregado |
+| `miosix-kernel/` | Código de Miosix con la placa del DM-32UV |
+| `tests/` | Pruebas en el emulador y lista de chequeo para el equipo |
+| `respaldo-radio/` | Donde queda el respaldo de tu radio (no se sube a GitHub) |
+
+## Desarrollo
+
+- [Compilar y probar](docs/desarrollo/compilar.md)
+- [Publicar una versión](docs/desarrollo/publicar.md)
+- [Estado actual y pendientes](docs/ESTADO_ACTUAL.md)
+- [Reglas del proyecto](AGENTS.md), de lectura obligatoria antes de tocar código
+
+## Créditos y licencias
+
+Mantenido por LW1EXU. Se apoya en el trabajo de [OpenRTX](https://github.com/OpenRTX/OpenRTX), el port al Ailunce HD2,
+[Miosix](https://github.com/fedetft/miosix-kernel) (con el
+[port al HR_C7000 de fenfir](https://github.com/fenfir/miosix-kernel)),
+[RadioFoundry](https://github.com/awkaplan/RadioFoundry), Codec 2, mbelib, y
+[OpenDMR](https://github.com/va3bpf/OpenDMR) de VA3BPF.
+
+El firmware se distribuye bajo [GPL-3.0 o posterior](LICENSE), y cada archivo conserva el aviso de su autor. La
+herramienta de `tools/externas/opendmr/`, que usa el instalador, es de OpenDMR, tiene
+[su propia licencia](tools/externas/opendmr/LICENSE) y **prohíbe el uso comercial**.

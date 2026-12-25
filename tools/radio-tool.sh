@@ -3,10 +3,11 @@
 # (meson.build: find_program('radio_tool')) aunque solo sirve para flashear radios TYT,
 # y el subproyecto espera encontrar el programa ya compilado en su carpeta.
 #
-#   wsl -d Ubuntu --exec bash ~/OpenRTX-DM32UV/tools/radio-tool.sh
+#   bash tools/radio-tool.sh
 set -euo pipefail
+PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-cd ~/OpenRTX-DM32UV/firmware
+cd "$PROYECTO/firmware"
 [[ -d subprojects/radio_tool ]] || meson subprojects download radio_tool
 cd subprojects/radio_tool
 

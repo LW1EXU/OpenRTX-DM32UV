@@ -2,7 +2,7 @@
 
 Objetivo: OpenRTX en el DM-32UV con FM, M17 y D-Star, la interfaz de OpenRTX tal cual y sin DMR.
 
-Base: el port de OpenRTX al Ailunce HD2, que tiene el mismo chip ([decisión 0005](decisiones/0005-base-port-hd2.md)).
+Base: el port de OpenRTX al Ailunce HD2, que tiene el mismo chip ([decisión 0005](../desarrollo/decisiones/0005-base-port-hd2.md)).
 
 Cada fase termina con algo probado en el radio y una versión en `releases/`. No se arranca una fase sin cerrar la
 anterior.
@@ -42,10 +42,10 @@ Fase 0 cerrada el 2026-12-12.
 - [x] Teclado 5x4 con SK1 y SK2, perilla por interrupción, luz de fondo por PWM y luz del teclado, LED, batería,
   reloj
 - [x] Ajustes y VFO en la memoria de datos, ventana `0xFE0000`–`0xFEFFFF` elegida con el mapa de
-  `respaldo-radio/data-1.bin`; el driver no puede escribir fuera de ella ([detalle](hardware.md#memoria-de-datos))
+  `respaldo-radio/data-1.bin`; el driver no puede escribir fuera de ella ([detalle](../desarrollo/hardware.md#memoria-de-datos))
 - [x] Pruebas en dm32uv-qemu: arranque, teclas y perilla, ajustes guardados (`tests/qemu/correr-todo.sh`)
 - [x] Instalador con el protocolo de OpenDMR: `tools/instalar-dm32uv.ps1` (y `-Original` para volver al de fábrica)
-- [x] Flashear v0.1.0 en el radio y pasar la sección "Arranque" de la [lista de chequeo](../tests/hardware/checklist.md):
+- [x] Flashear v0.1.0 en el radio y pasar la sección "Arranque" de la [lista de chequeo](../../tests/hardware/checklist.md):
   arranca, colores bien (RGB), perilla en el sentido correcto, ajustes guardados, apagado completo. Lo que no se
   revisó punto por punto (paso por clic, luces, batería, reloj) se mira con el uso.
 
@@ -70,7 +70,7 @@ OpenRTX, todavía no unido). Falta llevarlo al DM-32UV y verificar la recepción
 1. Clase `OpMode_DSTAR` en OpenRTX, como `OpMode_M17`.
 2. Demodulador y modulador GMSK, encabezado, sincronismo, datos lentos (mensaje, indicativo).
 3. Traductor de voz AMBE 3600x2400: el de OpenDMR, en `firmware/dstar/` con su licencia
-   ([decisión 0004](decisiones/0004-licencias.md)).
+   ([decisión 0004](../desarrollo/decisiones/0004-licencias.md)).
 4. Menú D-Star con el estilo de los menús de M17 de OpenRTX: indicativo, URCALL, RPT1, RPT2.
 
 ## Fase 5: pulido

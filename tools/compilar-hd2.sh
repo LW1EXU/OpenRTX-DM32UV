@@ -3,12 +3,12 @@
 # comprobar que el compilador csky-miosix-elf y miosix funcionan, antes de tener el
 # objetivo del DM-32UV. El resultado no se flashea en el DM-32UV.
 #
-#   wsl -d Ubuntu --exec bash -l ~/OpenRTX-DM32UV/tools/compilar-hd2.sh
+#   bash tools/compilar-hd2.sh
 #
 # Necesita firmware/ en una rama que tenga platform/targets/HD2 (main o upstream/Ailunce-HD2).
 set -euo pipefail
 
-PROYECTO=~/OpenRTX-DM32UV
+PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FUENTE=$PROYECTO/firmware/platform/targets/HD2
 BUILD=$PROYECTO/firmware/build_hd2
 

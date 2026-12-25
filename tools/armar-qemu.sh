@@ -12,8 +12,15 @@ export GIT_TERMINAL_PROMPT=0
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 PROYECTO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DM32QEMU="$(ls -d "$PROYECTO"/referencias/dm32uv-qemu/dm32uv-qemu-*/ | head -1)"
 DESTINO="$HOME/herramientas"
+DM32QEMU_COMMIT=6c1cbe1e497a2ce3fc5e1de5f9af5c4a17df4626  # docs/desarrollo/referencias.md
+DM32QEMU="$(ls -d "$PROYECTO"/referencias/dm32uv-qemu/dm32uv-qemu-*/ 2>/dev/null | head -1 || true)"
+if [[ -z "$DM32QEMU" ]]; then
+    DM32QEMU="$PROYECTO/referencias/dm32uv-qemu/dm32uv-qemu-main"
+    git init -q "$DM32QEMU"
+    git -C "$DM32QEMU" fetch -q --depth 1 https://github.com/awkaplan/dm32uv-qemu.git "$DM32QEMU_COMMIT"
+    git -C "$DM32QEMU" checkout -q --force FETCH_HEAD
+fi
 QEMU_COMMIT="$(cat "$DM32QEMU/QEMU_COMMIT")"
 CSKY_COMMIT="$(cat "$DM32QEMU/CSKY_QEMU_COMMIT")"
 

@@ -10,13 +10,11 @@ respaldar el radio y para instalar OpenDMR. `tools/flashear.py` la usa para escr
 | `dumper/dumper.c`, `dumper.ld`, `build.sh` | Su código y cómo se compila |
 | `LICENSE` | La licencia de OpenDMR |
 
-Origen: `OpenDMR/tools/backup/` de la copia de OpenDMR en
-`C:\Users\gaeta\Downloads\Baofeng_DM-32UV_Firmware_v1.01.048\Baofeng_DM-32UV_Firmware_v1.01.048\OpenDMR`, copiada el
-2026-12-12.
+Origen: `OpenDMR/tools/backup/` de https://github.com/va3bpf/OpenDMR, copiada el 2026-12-12.
 
 Licencia: BSD de 3 cláusulas más una cuarta que **prohíbe el uso comercial** sin permiso del autor (ver `LICENSE`).
-Este proyecto es personal y no comercial. Por esa cláusula estos archivos no se mezclan con el código GPL del firmware
-y no se reparten con él: quedan acá, aparte, con su licencia.
+Este proyecto es personal y no comercial. Por esa cláusula estos archivos no se mezclan con el código GPL del firmware:
+quedan en esta carpeta, aparte, con su aviso y su licencia.
 
 Huellas SHA-256 de la copia:
 

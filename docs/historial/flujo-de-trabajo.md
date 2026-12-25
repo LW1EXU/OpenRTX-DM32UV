@@ -49,7 +49,7 @@ De lo barato a lo caro. Ningún cambio llega al radio sin pasar los niveles ante
 | 1 | PC, emulador de OpenRTX | Interfaz, menús, lógica, pruebas automáticas | `tools/emulador.sh pruebas` | Cada cambio |
 | 2 | PC, compilación para el DM-32UV | Compila sin advertencias nuevas; flash y RAM dentro del límite | `tools/compilar-dm32uv.sh` | Cada cambio |
 | 3 | PC, dm32uv-qemu | Arranque, pantalla, teclado, perilla, ajustes guardados | `tests/qemu/correr-todo.sh` | Cada cambio de drivers |
-| 4 | Radio | [Lista de chequeo](../tests/hardware/checklist.md) | A mano | Cada versión |
+| 4 | Radio | [Lista de chequeo](../../tests/hardware/checklist.md) | A mano | Cada versión |
 
 El nivel 3 corre el firmware con el bootloader de fábrica real (sacado del respaldo) y la memoria de datos del
 respaldo, en copias: el respaldo nunca se escribe. Cada prueba deja capturas en `build_dm32uv/qemu/` (`hoja.png` con

@@ -203,3 +203,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** docs/{ESTADO_ACTUAL,VERSIONES,BITACORA}.md
 - **Verificación:** 87 sectors written, all 90 the same as the file, 27 s
 - **Siguiente paso:** Grabar nueva prueba OpenRTX v0.4.4 TX -> ID-51a RX y chequear maxUs en DS.
+
+## PASO #025 | 2026-12-25 21:29:09 +0000 | v0.4.4 | CODE — Reorganización del repositorio, autoría unificada y guías para otros usuarios
+
+- **Contexto:** `repo:nuevo@18d63d2 (49 modificados)` | Binario: `sin binario`
+- **Detalle:** main pasa a la línea v0.4.4; la anterior queda en archivo/dstar-viejo-v0.3.2dev. Historial reescrito a nombre de LW1EXU sin cambiar contenido (docs/historial/commits.md). README, instalar.md, manual.md y publicar.md nuevos. tools/respaldar.py respalda cualquier radio (huellas.txt): antes el instalador exigía las huellas del radio de LW1EXU. Arreglado el orden de versiones en instalar-dm32uv.ps1. Sin cambios en firmware/ ni miosix-kernel/.
+- **Archivos:** README.md, LICENSE, AGENTS.md, CHANGELOG.md, docs/, tools/, releases/, respaldo-radio/LEEME.md
+- **Verificación:** Respaldo, revisión, escritura y vuelta al original contra un radio simulado; respaldar.py sin probar en el equipo real
+- **Siguiente paso:** Unir el PR 1 y probar tools/respaldar.py en un DM-32UV real
