@@ -179,3 +179,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** ui_sat.c, releases/v0.4.3/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
 - **Verificación:** Catch2 13/13 OK (205 aserciones/9 casos); C-SKY 364032 B (sha256:a16aa7b5a156, 0 errores)
 - **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin en /dev/ttyUSB0.
+
+## PASO #022 | 2026-12-25 03:05:52 -0300 | v0.4.3 | FLASH — Flasheo exitoso de v0.4.3 en Baofeng DM-32UV (/dev/ttyUSB0)
+
+- **Contexto:** `repo:main@5ea7d44 (3 modificados)` | Binario: `364032 B (sha256:a16aa7b5a156)`
+- **Detalle:** Flasheado releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin (364032 B, 86 escritos / 89 verificados 0x00C000-0x064FFF, SHA-256 a16aa7b5a1566347dc1687498ab543c8fd75815675f51238c7bed04bfec08e67) en /dev/ttyUSB0 a 250000 baud (JEDEC c84014) en 27 s.
+- **Archivos:** releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
+- **Verificación:** 89/89 sectores verificados OK en 27 s
+- **Siguiente paso:** Validar en campo Satelites con GPS enganchado (0 jitter, refresco cada 25 min o con '*') y pruebas D-Star.
