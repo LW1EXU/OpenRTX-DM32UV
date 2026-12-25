@@ -123,3 +123,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** firmware/openrtx/src/protocols/DSTAR/, OpMode_DSTAR.cpp, hrc7000_dm32.cpp/.h, codec2_fixed/, sat_sgp4.c/.h, sat_store.c/.h, sat_tracker.c/.h, ui_sat.c, ui.c, ui_default.h, rtx.cpp, threads.c/.h, nvmem_DM32UV.c, platform.c, dm32uv_dsp_test.cpp, tools/satelites-keps.py, releases/v0.4.0/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
 - **Verificación:** Catch2 13/13 OK (dm32uv_dsp_test 172 aserciones/9 casos); C-SKY 358456 B (0 errores); QEMU modos PASA (17 pantallas) + v040-sat PASA (24 pantallas visuales verificadas, 84 MHz, heap 75704/80760 B, pad_conflict=0, unimp=0)
 - **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.0/openrtx-dm32uv-v0.4.0.bin en /dev/ttyUSB0 y luego iterar mejoras de campo en v0.4.1+.
+
+## PASO #015 | 2026-12-25 01:25:16 -0300 | v0.4.0 | FLASH — Flasheo exitoso de v0.4.0 en Baofeng DM-32UV (/dev/ttyUSB0)
+
+- **Contexto:** `repo:main@98cf517 (3 modificados)` | Binario: `358456 B (sha256:743d20fbab50)`
+- **Detalle:** Flasheado releases/v0.4.0/openrtx-dm32uv-v0.4.0.bin (358456 B, 88/88 sectores 0x00C000-0x063FFF, SHA-256 743d20fbab500463fd1e5077d9f072b2df7cbe3e3de61aa54239504f0efc702a) en /dev/ttyUSB0 a 250000 baud (JEDEC c84014) en 28 s.
+- **Archivos:** releases/v0.4.0/openrtx-dm32uv-v0.4.0.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
+- **Verificación:** 88/88 sectores escritos y verificados OK en 28 s
+- **Siguiente paso:** Pruebas en campo de D-Star (RX/TX con ID-51/hotspot, fluidez UI) y Satelites (radar polar, Doppler, carga TLE/RTC por USB) para armar sub-updates v0.4.1+.
