@@ -139,3 +139,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** sat_sgp4.c/.h, sat_store.c/.h, sat_tracker.c/.h, ui_sat.c, dm32uv_dsp_test.cpp, tools/satelites-keps.py, releases/v0.4.1/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
 - **Verificación:** Catch2 13/13 OK (dm32uv_dsp_test 197 aserciones/9 casos); C-SKY 360304 B (0 errores); QEMU modos PASA (23 pantallas) + v041-sat PASA (84 MHz, heap 74680/79736 B, pad_conflict=0, unimp=0)
 - **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.1/openrtx-dm32uv-v0.4.1.bin en /dev/ttyUSB0.
+
+## PASO #017 | 2026-12-25 02:34:26 -0300 | v0.4.1 | FLASH — Flasheo exitoso de v0.4.1 en Baofeng DM-32UV (/dev/ttyUSB0)
+
+- **Contexto:** `repo:main@3d62147 (3 modificados)` | Binario: `360304 B (sha256:6ccfd7dfbcc9)`
+- **Detalle:** Flasheado releases/v0.4.1/openrtx-dm32uv-v0.4.1.bin (360304 B, 88/88 sectores 0x00C000-0x063FFF, SHA-256 6ccfd7dfbcc992c94ab88ac74401aa7db0b34aa61d18d701faf7fd472f5eb9ca) en /dev/ttyUSB0 a 250000 baud (JEDEC c84014) en 28 s.
+- **Archivos:** releases/v0.4.1/openrtx-dm32uv-v0.4.1.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
+- **Verificación:** 88/88 sectores escritos y verificados OK en 28 s
+- **Siguiente paso:** Validar en campo orden de pases y precision de tiempos de Satelites (y pruebas D-Star) para eventual v0.4.2.
