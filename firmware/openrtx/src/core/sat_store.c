@@ -250,6 +250,16 @@ void sat_store_setQth(const sat_qth_t *qth)
     }
 }
 
+void sat_store_updateGpsCache(int32_t latMicroDeg, int32_t lonMicroDeg, int16_t altM)
+{
+    if (!storeInited)
+        sat_store_init();
+    storeBlob.qth.gpsLatMicroDeg = latMicroDeg;
+    storeBlob.qth.gpsLonMicroDeg = lonMicroDeg;
+    storeBlob.qth.gpsAltM        = altM;
+    storeBlob.qth.hasLastGps     = true;
+}
+
 uint32_t sat_store_revision(void)
 {
     return storeRev;

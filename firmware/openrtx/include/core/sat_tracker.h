@@ -93,8 +93,11 @@ void sat_tracker_resetRit(void);
 void sat_tracker_getSnapshot(sat_track_snap_t *out);
 void sat_tracker_getRfTarget(sat_rf_target_t *out);
 
-/* Resolve active observer coordinates (live GPS -> last GPS -> manual QTH) */
+/* Resolve active observer coordinates (latched GPS -> last GPS -> manual QTH) */
 void sat_tracker_resolveObs(const gps_t *gps, sat_obs_t *obsOut, bool *usingGpsOut);
+
+/* Force immediate latch of current GPS fix (called on manual '*' refresh) */
+void sat_tracker_syncGpsNow(const gps_t *gps);
 
 #ifdef __cplusplus
 }

@@ -30,29 +30,49 @@ void sat_tracker_init(void)
     pthread_mutex_unlock(&trkMtx);
 }
 
+/* Hysteresis threshold (~0.1 deg ~ 10 km): ignore small GPS jitter so pass list
+ * never recalculates while walking/driving locally; user can press '*' anytime. */
+#define SAT_GPS_RELATCH_UDEG 100000
+
+static bool gpsIsValid(const gps_t *gps)
+{
+    return (gps != NULL)
+        && (gps->fix_quality > 0u && gps->fix_quality != 6u)
+        && (gps->latitude != 0 || gps->longitude != 0);
+}
+
+void sat_tracker_syncGpsNow(const gps_t *gps)
+{
+    if (gpsIsValid(gps))
+        sat_store_updateGpsCache(gps->latitude, gps->longitude, gps->altitude);
+}
+
 void sat_tracker_resolveObs(const gps_t *gps, sat_obs_t *obsOut, bool *usingGpsOut)
 {
     sat_qth_t qth;
     sat_store_getQth(&qth);
 
-    bool gpsValid = (gps != NULL)
-                 && (gps->fix_quality > 0u && gps->fix_quality != 6u)
-                 && (gps->latitude != 0 || gps->longitude != 0);
+    bool gpsValid = gpsIsValid(gps);
 
     if (gpsValid && qth.locMode == 0u) {
-        obsOut->latDeg = (double)gps->latitude / 1000000.0;
-        obsOut->lonDeg = (double)gps->longitude / 1000000.0;
-        obsOut->altKm  = (double)gps->altitude / 1000.0;
-        /* Cache last good GPS fix in RAM for seamless indoor handover */
+        int32_t dLat = gps->latitude - qth.gpsLatMicroDeg;
+        int32_t dLon = gps->longitude - qth.gpsLonMicroDeg;
+        if (dLat < 0) dLat = -dLat;
+        if (dLon < 0) dLon = -dLon;
+
+        /* Latch only on first fix or significant travel (>= ~10 km); never bump storeRev */
         if (!qth.hasLastGps
-            || (qth.gpsLatMicroDeg != gps->latitude)
-            || (qth.gpsLonMicroDeg != gps->longitude)) {
+            || (dLat >= SAT_GPS_RELATCH_UDEG)
+            || (dLon >= SAT_GPS_RELATCH_UDEG)) {
+            sat_store_updateGpsCache(gps->latitude, gps->longitude, gps->altitude);
             qth.gpsLatMicroDeg = gps->latitude;
             qth.gpsLonMicroDeg = gps->longitude;
             qth.gpsAltM        = gps->altitude;
             qth.hasLastGps     = true;
-            sat_store_setQth(&qth);
         }
+        obsOut->latDeg = (double)qth.gpsLatMicroDeg / 1000000.0;
+        obsOut->lonDeg = (double)qth.gpsLonMicroDeg / 1000000.0;
+        obsOut->altKm  = (double)qth.gpsAltM / 1000.0;
         if (usingGpsOut != NULL) *usingGpsOut = true;
         return;
     }

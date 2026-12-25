@@ -80,6 +80,7 @@ static void refreshListAt(const datetime_t *utc, const gps_t *gps, bool showBann
 
 void ui_sat_refreshList(void)
 {
+    sat_tracker_syncGpsNow(&state.gps_data);
     passListValid = false;
 }
 
@@ -255,7 +256,7 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
     gfx_drawHLine((int16_t)(CONFIG_SCREEN_HEIGHT - 20), 1, color_grey);
     point_t fp = { (int16_t)(CONFIG_SCREEN_WIDTH / 2), (int16_t)(CONFIG_SCREEN_HEIGHT - 6) };
     gfx_print(fp, FONT_SIZE_6PT, TEXT_ALIGN_CENTER, sat_dim,
-              "ENT:Track  *:Refresh  ESC:Back");
+              "ENT:Track *:Upd GPS ESC:Back");
 }
 
 /* --- Polar radar projection helper --- */

@@ -163,3 +163,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.2/openrtx-dm32uv-v0.4.2.bin, releases/registro-flasheos.txt, docs/ESTADO_ACTUAL.md
 - **Verificación:** 89/89 sectores escritos y verificados OK en 28 s
 - **Siguiente paso:** Validar en campo la fluidez instantanea de Satelites (cache 1h + SGP4 rapido) y pruebas D-Star.
+
+## PASO #020 | 2026-12-25 03:01:33 -0300 | v0.4.3 | BUILD — Release v0.4.3: Fix jitter GPS en Satelites (enclavamiento 10 km + actualizacion manual con *)
+
+- **Contexto:** `repo:main@30e28bc (10 modificados)` | Binario: `364032 B (sha256:83f3469532b2)`
+- **Detalle:** Agregado sat_store_updateGpsCache() silencioso (no incrementa storeRev) y enclavamiento de coordenadas GPS con histeresis ~10 km (0.1 deg) en sat_tracker_resolveObs(), eliminando el recalculo continuo de pases por jitter del ATGM336H; '*' en MENU_SAT_LIST llama a sat_tracker_syncGpsNow() y recalcula pases a demanda.
+- **Archivos:** sat_store.c/.h, sat_tracker.c/.h, ui_sat.c, dm32uv_dsp_test.cpp, releases/v0.4.3/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
+- **Verificación:** Catch2 13/13 OK (205 aserciones/9 casos, incluye test histeresis GPS); C-SKY 364032 B (0 errores); QEMU modos PASA + v043-sat PASA (84 MHz, heap 72632/77688 B, pad_conflict=0, unimp=0)
+- **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.3/openrtx-dm32uv-v0.4.3.bin en /dev/ttyUSB0.

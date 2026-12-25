@@ -70,7 +70,10 @@ bool sat_store_add(const sat_entry_t *entry);
 void sat_store_getQth(sat_qth_t *out);
 void sat_store_setQth(const sat_qth_t *qth);
 
-/* Monotonic counter incremented whenever catalog or QTH changes */
+/* Update cached GPS fix silently without invalidating UI pass cache revision */
+void sat_store_updateGpsCache(int32_t latMicroDeg, int32_t lonMicroDeg, int16_t altM);
+
+/* Monotonic counter incremented whenever catalog or user QTH settings change */
 uint32_t sat_store_revision(void);
 
 /* Convert 4- or 6-char Maidenhead Grid (e.g. "GF05tj") to center lat/lon microdegrees */

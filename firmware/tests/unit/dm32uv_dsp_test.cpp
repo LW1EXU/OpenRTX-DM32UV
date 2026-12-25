@@ -752,6 +752,34 @@ TEST_CASE("Satellite SGP4 propagator, Doppler shift, 24h pass predictor, Grid & 
     sat_tracker_resetRit();
     sat_tracker_stop();
     REQUIRE_FALSE(sat_tracker_isActive());
+
+    /* 5) GPS jitter hysteresis: small drift must NOT invalidate storeRev or re-latch */
+    gps_t fakeGps{};
+    fakeGps.fix_quality = 1;
+    fakeGps.latitude    = -34603722;
+    fakeGps.longitude   = -58381592;
+    fakeGps.altitude    = 25;
+    sat_obs_t obsA{}, obsB{}, obsC{};
+    bool usedGps = false;
+    uint32_t revBefore = sat_store_revision();
+    sat_tracker_resolveObs(&fakeGps, &obsA, &usedGps);
+    REQUIRE(usedGps);
+    REQUIRE(sat_store_revision() == revBefore);
+
+    /* Jitter by 250 microdeg (~25 m) -> latched position stays identical, rev unchanged */
+    fakeGps.latitude  += 250;
+    fakeGps.longitude -= 180;
+    sat_tracker_resolveObs(&fakeGps, &obsB, &usedGps);
+    REQUIRE(usedGps);
+    REQUIRE(sat_store_revision() == revBefore);
+    REQUIRE(obsB.latDeg == obsA.latDeg);
+    REQUIRE(obsB.lonDeg == obsA.lonDeg);
+
+    /* Explicit manual sync updates latched position immediately without bumping rev */
+    sat_tracker_syncGpsNow(&fakeGps);
+    sat_tracker_resolveObs(&fakeGps, &obsC, &usedGps);
+    REQUIRE(std::fabs(obsC.latDeg - (-34.603472)) < 1e-6);
+    REQUIRE(sat_store_revision() == revBefore);
 }
 
 TEST_CASE("APRS 6-slicer I/Q demodulator handles FM de-emphasis twist, DC offset and NRZI DDS",
