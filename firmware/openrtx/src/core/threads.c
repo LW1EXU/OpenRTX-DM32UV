@@ -22,6 +22,7 @@
 #include "core/gps.h"
 #include "core/voicePrompts.h"
 #include "core/reflectors.h"
+#include "core/sat_tracker.h"
 
 #if defined(PLATFORM_TTWRPLUS)
 #include "pmu.h"
@@ -83,6 +84,12 @@ void *ui_threadFunc(void *arg)
         // Reflect Dual Watch live RX indicator into state for UI
         state.dw_rx_vfo  = rtx_getDualWatchRxVfo();
         state.dw_holding = rtx_isDualWatchHolding();
+
+        // Update active satellite tracking (Az/El/Doppler at ~1 Hz)
+        if (sat_tracker_isActive())
+        {
+            sat_tracker_tick(&state.time, &state.gps_data);
+        }
 
         // Periodic / SmartBeaconing APRS beacon scheduler
         if (state.settings.aprs_en && state.settings.aprs_smart)

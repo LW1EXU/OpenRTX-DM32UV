@@ -1,23 +1,25 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
-**Última actualización:** 2026-12-24  
-**Versión actual en `main`:** **`v0.3.2`** (`openrtx-dm32uv-v0.3.2.bin`, `310 432 B`, `SHA-256: 1eba6ccd90c78262...`, verificada en Catch2 + C-SKY + QEMU, pendiente prueba en campo).  
+**Última actualización:** 2026-12-25  
+**Versión actual en `main`:** **`v0.4.0`** (`openrtx-dm32uv-v0.4.0.bin`, `358 456 B`, `SHA-256: 743d20fbab500463...`, verificada en los 3 niveles, lista para flashear y probar en campo).  
+**Versión flasheada actualmente en el handy:** `v0.3.2` (`fe4c672`, pendiente subir `v0.4.0` tras confirmación).  
 **Versión de referencia confirmada en campo:** `v0.3.1` (`f03b289`, APRS DDS 32 + banco por cable).  
-**Plan maestro aprobado:** `v0.3.2` (fixes base + `retuneFast`) → **`v0.4.0`** (reemplazo completo *clean-room* GPLv3 de D-Star inspirado en OpenDMR) → **`v0.5.0`** (trackeo completo de satélites con SGP4, Doppler, radar polar, script USB TLE/RTC y APRS satelital `ARISS`).
+**Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
 ---
 
-## 1. Presupuesto de recursos (medido en `v0.3.2`)
+## 1. Presupuesto de recursos (medido en `v0.4.0`)
 
 | Recurso | Valor actual | Límite | Margen |
 |---|---|---|---|
-| Flash de programa (`>= 0xC000`) | **310 432 B** (~303 KB) | ~976 KB | ~673 KB libres |
-| Heap Miosix libre al arranque (QEMU) | **92 088 B** / 97 144 B | 288 KB RAM total | Holgado |
+| Flash de programa (`>= 0xC000`) | **358 456 B** (~350 KB) | ~976 KB | ~626 KB libres |
+| Heap Miosix libre al arranque (QEMU) | **75 704 B** / 80 760 B | 288 KB RAM total | Holgado |
 | Stack `rtx_thread` (`THREAD_PRIO_RT=3`) | **8 192 B** | — | Buffers DSP/FEC fuera del stack |
-| Stack `ui_thread` (`THREAD_PRIO_NORMAL=1`) | **3 072 B** | — | — |
-| Stack `codecThread` (`THREAD_PRIO_HIGH=2`) | **16 384 B** | — | — |
+| Stack `ui_thread` (`THREAD_PRIO_NORMAL=1`) | **4 096 B** | — | Ampliado +1 KB para SGP4/UI |
+| Stack `dstar_codec_worker` (`THREAD_PRIO_HIGH=2`) | **10 240 B** | — | Solo activo en llamada D-Star |
+| Stack `codecThread` M17 (`THREAD_PRIO_HIGH=2`) | **16 384 B** | — | Solo activo en llamada M17 |
 | EEPROM emulada (`0xFE0000–0xFE7FFF`) | **198 B** (`6 B` hdr + `192 B` `settings_t`) | 254 B/registro | **56 B libres** (`_Static_assert`) |
-| Flash protegida libre (`0xFE8000–0xFEFFFF`) | **0 B** usados | 32 KB | Reservada para `SatStore` (`v0.5.0`) |
+| Flash protegida Satélites (`0xFE8000–0xFEFFFF`) | **~3.4 KB** (`sat_blob_t`, 32 sats + QTH + CRC-16) | 32 KB | ~28.6 KB libres |
 
 ---
 
@@ -25,18 +27,18 @@
 
 | Subsistemas / Función | Estado actual | Notas técnicas / Campo |
 |---|---|---|
-| Arranque, LCD 240×320 RGB565, teclado, perilla, EEPROM | **OK (`v0.3.2`)** | `pad_conflict=0`, cola de eventos UI con mutex + fusión `EVENT_STATUS` + drenado 8 eventos/vuelta. |
-| Estabilidad RTOS, `rxSleeping` y apagado con perilla | **OK (`v0.3.2`)** | `wakeFdIfSleeping()` corrige despertar del FD6818 en RX Save; `dstarOk`/`lsfOk` limpios al cambiar de modo; apagado *lock-free*. |
-| FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.3.2`)** | 9 niveles calibrados (`50 mW..10 W`), nuevo `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
-| TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, Key/Roger/Alert beep FIFO 16 muestras. |
-| D-Star RX / TX | **A REEMPLAZAR EN `v0.4.0`** | Se eliminará por completo el stack anterior (`lyra XE1POC`) y se reescribirá *clean-room* GPLv3 con arquitectura nivel OpenDMR + vocoder desacoplado de `rtx_thread`. |
-| M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Motores `FM-RAM` y `HW 4FSK`, polaridad TX/RX independiente, banco M17 reservado para `v0.6.0`. |
-| APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing en `threads.c`, banco TX por cable. |
-| APRS RX (Bell 202 I/Q en FM) | **Listo (falta campo)** | Ruta `FD6818_MODE_DMR` → `HR_C7000 RF_ADC` → discriminador plano 8 kHz + DAC interno + nivel `L:<afLvl>`. |
-| GPS (`ATGM336H`, UART1, `PTB12` active-low) | **OK** | NMEA, RTC, Grid Maidenhead 6 caracteres (`GF05tj`), SmartBeaconing. |
+| Arranque, LCD 240×320 RGB565, teclado, perilla, EEPROM | **OK (`v0.4.0`)** | `pad_conflict=0`, cola UI con mutex + fusión `EVENT_STATUS` + drenado 8 eventos/vuelta. |
+| Estabilidad RTOS, `rxSleeping` y apagado con perilla | **OK (`v0.4.0`)** | `wakeFdIfSleeping()`, `dstarOk`/`lsfOk` limpios al cambiar de modo, apagado *lock-free*. |
+| FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
+| TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, beeps FIFO 16 muestras. |
+| D-Star RX / TX (*clean-room* GPLv3) | **Listo (`v0.4.0`, falta campo)** | Reemplazo total: GMSK BT=0.5 soft, Viterbi soft, Golay O(1), AMBE-2400 en `dstar_codec_worker`, `AFRX_RING` 4096. Verificado en Catch2 (loopback RF + 20 bits corruptos) y QEMU. |
+| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Listo (`v0.4.0`, falta campo)** | `Menu → Satellites`, lista de pases 24 h, radar polar Az/El, Doppler RX/TX en vivo + RIT perilla, `SatStore` en `0xFE8000`, `tools/satelites-keps.py`, ISS APRS (`ARISS`). Verificado en Catch2 y QEMU (24 pantallas). |
+| M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
+| APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |
+| APRS RX (Bell 202 I/Q en FM) | **Listo (falta campo)** | Ruta `FD6818_MODE_DMR` → `HR_C7000 RF_ADC` → discriminador plano 8 kHz + DAC interno. |
+| GPS (`ATGM336H`, UART1, `PTB12` active-low) | **OK** | NMEA, RTC, Grid Maidenhead 6 caracteres (`GF05tj`), SmartBeaconing, QTH automático en Satélites. |
 | AM Banda Aérea (108–136 MHz, RX-only) | **OK (QEMU)** | `CONFIG_AM_RX=1`, AGC 42 pasos, badge `AM AIR [RX]`, TX bloqueado fuera de banda amateur. |
-| Trackeo de Satélites (SGP4 + Doppler + UI OpenRTX) | **Planificado (`v0.5.0`)** | SGP4, lista de pases, radar polar Az/El, Doppler RX/TX en vivo + offset perilla, `SatStore` en `0xFE8000`, script USB TLEs/RTC, APRS satelital `ARISS`. |
-| Radio FM Comercial (`RDA5807M`, 65–108 MHz) | **Backlog (`v0.6.x`)** | Chip presente en `PTA25`/`PTA26`. |
+| Radio FM Comercial (`RDA5807M`, 65–108 MHz) | **Backlog (`v0.5.x`)** | Chip presente en `PTA25`/`PTA26`. |
 
 ---
 
@@ -44,19 +46,24 @@
 
 - **Baseband / RF:**
   - `platform/drivers/baseband/radio_DM32UV.cpp` — Implementación `radio.h` (FM, M17, D-Star, APRS TX DDS, `wakeFdIfSleeping`, `radio_dm32uv_retuneFast`).
-  - `platform/drivers/baseband/hrc7000_dm32.cpp` — Baseband HR_C7000, codec interno, captura AF 8 kHz (`SYS_INTERP_FM_RX`) y modulador FM-RAM TX (`SYS_INTERP_FM_TX`).
-  - `platform/drivers/baseband/fd6818/fd6818.c` & `.h` — Transceptor FD6818/FD6818B (incluye `CONFIG_AM_RX`, Tone1 DDS y `fd6818_set_freq_live`).
+  - `platform/drivers/baseband/hrc7000_dm32.cpp` — Baseband HR_C7000, codec interno, captura AF 8 kHz (`AFRX_RING` 4096 + drops) y modulador GMSK BT=0.5 / FM-RAM TX.
+  - `platform/drivers/baseband/fd6818/fd6818.c` & `.h` — Transceptor FD6818/FD6818B (`CONFIG_AM_RX`, Tone1 DDS y `fd6818_set_freq_live`).
   - `platform/drivers/baseband/Modulator_HRC7000.cpp` & `Demodulator_HRC7000.cpp` — Enlace M17 TX/RX.
-- **Audio y RTOS:**
+- **D-Star *clean-room* GPLv3 (`openrtx/src/protocols/DSTAR/`):**
+  - `dstar_fec.c/.h`, `dstar_proto.c/.h`, `dstar_gmsk.c/.h`, `dstar_vocoder.c/.h`, `dstar_ambe_tables.h`, `dstar_codec_worker.cpp/.h`.
+  - `openrtx/src/rtx/OpMode_DSTAR.cpp`.
+- **Satélites (`v0.4.0`):**
+  - `openrtx/include/core/sat_sgp4.h`, `sat_store.h`, `sat_tracker.h`.
+  - `openrtx/src/core/sat_sgp4.c`, `sat_store.c`, `sat_tracker.c`.
+  - `openrtx/src/ui/default/ui_sat.c`, `tools/satelites-keps.py`.
+- **Audio, RTOS y Núcleo:**
   - `platform/drivers/audio/audio_DM32UV.cpp`, `inputStream_HD2.cpp`, `outputStream_DM32UV.cpp`.
   - `openrtx/src/core/audio_codec.c`, `audio_path.cpp`, `threads.c`, `openrtx/include/core/threads.h`.
-- **Protocolos y Modos:**
-  - `openrtx/src/rtx/rtx.cpp`, `OpMode_FM.cpp`, `OpMode_M17.cpp`, `OpMode_DSTAR.cpp`.
-  - `openrtx/src/protocols/APRS/aprs.c` & `.h`; `openrtx/src/protocols/DSTAR/` (a reemplazar en `v0.4.0`).
-  - `openrtx/src/core/reflectors.c` & `.h`.
+  - `openrtx/src/rtx/rtx.cpp`, `OpMode_FM.cpp`, `OpMode_M17.cpp`, `openrtx/src/protocols/APRS/aprs.c`.
+  - `platform/targets/DM-32UV/codec2_fixed/` (helpers MIT aislados para M17).
 - **Plataforma, Calibración y UI:**
   - `platform/targets/DM-32UV/platform.c`, `pinmap.h`, `hwconfig.h`, `hwconfig.c`.
-  - `platform/drivers/NVM/nvmem_DM32UV.c`, `baofeng_cal.c` & `.h`.
-  - `platform/drivers/GPS/gps_DM32UV.c` & `.h`.
+  - `platform/drivers/NVM/nvmem_DM32UV.c` (`nvm_satRead`/`nvm_satWrite` en `0xFE8000–0xFEFFFF`), `baofeng_cal.c`.
+  - `platform/drivers/GPS/gps_DM32UV.c`.
   - `openrtx/include/core/settings.h`, `openrtx/src/ui/default/ui.c`, `ui_main.c`, `ui_menu.c`.
   - `tests/unit/dm32uv_dsp_test.cpp`.

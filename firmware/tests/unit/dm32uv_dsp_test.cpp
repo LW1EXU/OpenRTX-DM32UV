@@ -20,9 +20,15 @@
 #include <vector>
 
 #include "core/reflectors.h"
+#include "core/sat_sgp4.h"
+#include "core/sat_store.h"
+#include "core/sat_tracker.h"
 #include "protocols/APRS/aprs.h"
 extern "C" {
-#include "ambe2400.h"
+#include "dstar_fec.h"
+#include "dstar_proto.h"
+#include "dstar_gmsk.h"
+#include "dstar_vocoder.h"
 }
 #include "protocols/M17/Constants.hpp"
 #include "protocols/M17/DSP.hpp"
@@ -471,45 +477,250 @@ TEST_CASE("APRS TX Delay, position parser, distance/bearing and Last Heard ring"
     REQUIRE(aprs_rxLogCount() == 0);
 }
 
-TEST_CASE("D-Star MBE/AMBE-2400 vocoder encode/decode and native PLC concealment",
-          "[dm32uv][dstar][mbe]")
+TEST_CASE("Clean-room D-Star FEC Golay(24,12)/Golay(23,12) and AMBE-2400 vocoder + PLC",
+          "[dm32uv][dstar][v040]")
 {
-    dstar_ambe_t enc{}, dec{};
-    dstar_ambe_reset(&enc);
-    dstar_ambe_reset(&dec);
+    /* 1) Golay(24,12) and Golay(23,12) exact 1/2/3-bit error correction */
+    const uint16_t d0 = 0xA5Cu;
+    uint32_t cw24 = dstar_golay24_encode(d0);
+    uint16_t out12 = 0u;
+    REQUIRE(dstar_golay24_decode(cw24, &out12) == 0);
+    REQUIRE(out12 == d0);
+    REQUIRE(dstar_golay24_decode(cw24 ^ (1u << 3) ^ (1u << 11) ^ (1u << 22), &out12) == 3);
+    REQUIRE(out12 == d0);
+    /* 4-bit error must be rejected by extended Golay(24,12) */
+    REQUIRE(dstar_golay24_decode(cw24 ^ (1u << 0) ^ (1u << 5) ^ (1u << 10) ^ (1u << 19), &out12) < 0);
 
-    /* Feed 6 voiced 20 ms frames (300 Hz + 600 Hz speech-like harmonics) */
-    int16_t pcmIn[MBE_FRAME_LEN];
-    int16_t pcmOut[MBE_FRAME_LEN];
+    uint32_t cw23 = dstar_golay23_encode(0x3E9u);
+    REQUIRE(dstar_golay23_decode(cw23 ^ (1u << 1) ^ (1u << 14), &out12) == 2);
+    REQUIRE(out12 == 0x3E9u);
+
+    /* 2) Standard silence frame decodes with 0 errors and round-trips bit-exact */
+    uint8_t silBits[DSTAR_AMBE_BITS];
+    int errs = -1;
+    REQUIRE(dstar_fec_decode(dstar_silence_frame, silBits, &errs));
+    REQUIRE(errs == 0);
+    uint8_t silRe[DSTAR_VOICE_BYTES];
+    dstar_fec_encode(silBits, silRe);
+    REQUIRE(std::memcmp(silRe, dstar_silence_frame, DSTAR_VOICE_BYTES) == 0);
+
+    /* 3) Vocoder encode -> decode -> PLC concealment */
+    dstar_vocoder_t enc{}, dec{};
+    dstar_vocoder_init(&enc);
+    dstar_vocoder_init(&dec);
+
+    int16_t pcmIn[DSTAR_PCM_FRAME];
+    int16_t pcmOut[DSTAR_PCM_FRAME];
     uint8_t bits[DSTAR_AMBE_BITS];
 
     int64_t goodEnergy = 0;
     for (int f = 0; f < 6; f++) {
-        for (int i = 0; i < MBE_FRAME_LEN; i++) {
-            double t = static_cast<double>(f * MBE_FRAME_LEN + i) / 8000.0;
+        for (int i = 0; i < (int)DSTAR_PCM_FRAME; i++) {
+            double t = static_cast<double>(f * (int)DSTAR_PCM_FRAME + i) / 8000.0;
             double s = 12000.0 * std::sin(2.0 * M_PI * 220.0 * t)
                      +  6000.0 * std::sin(2.0 * M_PI * 440.0 * t);
             pcmIn[i] = static_cast<int16_t>(s);
         }
-        dstar_ambe_encode(&enc, pcmIn, bits);
-        dstar_ambe_decode(&dec, bits, pcmOut);
+        dstar_vocoder_encode(&enc, pcmIn, bits);
+        dstar_vocoder_decode(&dec, bits, pcmOut);
         if (f == 5) {
-            for (int i = 0; i < MBE_FRAME_LEN; i++)
+            for (int i = 0; i < (int)DSTAR_PCM_FRAME; i++)
                 goodEnergy += static_cast<int64_t>(pcmOut[i]) * pcmOut[i];
         }
     }
     REQUIRE(goodEnergy > 1000000LL);
 
-    /* Now inject a lost frame (bits == nullptr -> native MBE PLC concealment) */
-    int16_t plcOut[MBE_FRAME_LEN];
-    dstar_ambe_decode(&dec, nullptr, plcOut);
-
+    int16_t plcOut[DSTAR_PCM_FRAME];
+    dstar_vocoder_decode(&dec, nullptr, plcOut);
     int64_t plcEnergy = 0;
-    for (int i = 0; i < MBE_FRAME_LEN; i++)
+    for (int i = 0; i < (int)DSTAR_PCM_FRAME; i++)
         plcEnergy += static_cast<int64_t>(plcOut[i]) * plcOut[i];
-
-    /* PLC must synthesize smooth non-zero concealed audio instead of hard-zero mute */
     REQUIRE(plcEnergy > 100000LL);
+}
+
+TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 RF loopback",
+          "[dm32uv][dstar][gmsk][v040]")
+{
+    dstar_header_t txHdr{};
+    txHdr.flags[0] = DSTAR_FLAG_REPEATER;
+    dstar_format_repeater(txHdr.rpt1, "LW1EXU B", "LW1EXU", 'B');
+    dstar_format_repeater(txHdr.rpt2, "LW1EXU G", "LW1EXU", 'G');
+    dstar_pad_field(txHdr.ur,  8, "CQCQCQ", "CQCQCQ  ");
+    dstar_pad_field(txHdr.my1, 8, "LW1EXU", "N0CALL  ");
+    dstar_pad_field(txHdr.my2, 4, "DM32",   "DM32");
+
+    /* Verify soft Viterbi recovers header even with 20 corrupted weak bits */
+    uint8_t airHdr[DSTAR_HEADER_AIR_BYTES];
+    dstar_header_encode(&txHdr, airHdr);
+    int8_t llr[DSTAR_HEADER_BITS];
+    for (unsigned i = 0; i < DSTAR_HEADER_BITS; ++i) {
+        uint8_t b = (airHdr[i >> 3] >> (i & 7u)) & 1u;
+        llr[i] = b ? 90 : -90;
+    }
+    for (unsigned i = 0; i < 20u; ++i) {
+        unsigned pos = i * 31u + 5u;
+        llr[pos] = static_cast<int8_t>(-llr[pos] / 9); /* weak flipped bits */
+    }
+    dstar_header_t decHdr{};
+    REQUIRE(dstar_header_decode_soft(llr, &decHdr));
+    REQUIRE(std::memcmp(&decHdr, &txHdr, sizeof(dstar_header_t)) == 0);
+
+    /* Full 8 kHz GMSK BT=0.5 TX -> RX loopback (normal AND inverted polarity + DC offset) */
+    for (int inv = 0; inv < 2; ++inv) {
+        std::vector<uint8_t> packed(1024, 0);
+        size_t totalBits = 0;
+        auto appendBits = [&](const uint8_t *bytes, size_t nbits) {
+            for (size_t i = 0; i < nbits; ++i) {
+                uint8_t b = (bytes[i >> 3] >> (i & 7u)) & 1u;
+                if (b) packed[totalBits >> 3] |= static_cast<uint8_t>(1u << (totalBits & 7u));
+                totalBits++;
+            }
+        };
+
+        uint8_t openBurst[DSTAR_OPEN_BYTES];
+        dstar_build_open_burst(&txHdr, openBurst);
+        appendBits(openBurst, DSTAR_OPEN_BITS);
+
+        dstar_slow_tx_t slowTx;
+        dstar_slow_tx_init(&slowTx, &txHdr, "OpenRTX DM-32UV v0.4");
+        for (int f = 0; f < 22; ++f) {
+            uint8_t slow[DSTAR_SLOW_BYTES];
+            uint8_t seq = 0;
+            dstar_slow_tx_next(&slowTx, slow, &seq);
+            uint8_t dv[DSTAR_FRAME_BYTES];
+            dstar_dv_frame_encode(dv, dstar_silence_frame, slow, seq);
+            appendBits(dv, DSTAR_FRAME_BITS);
+        }
+        appendBits(dstar_eot_pattern, DSTAR_EOT_BITS);
+
+        std::vector<int16_t> pcm((totalBits * 5) / 3 + 128, 0);
+        size_t nSamps = dstar_gmsk_mod_bytes(packed.data(), totalBits, inv != 0,
+                                             pcm.data(), pcm.size());
+        REQUIRE(nSamps > 1000u);
+
+        /* Inject +1500 DC offset */
+        for (size_t i = 0; i < nSamps; ++i) {
+            int32_t v = static_cast<int32_t>(pcm[i]) / 2 + 1500;
+            pcm[i] = static_cast<int16_t>(v);
+        }
+
+        struct RxCap {
+            bool gotStart = false;
+            bool gotEnd = false;
+            bool gotMsg = false;
+            int voiceCnt = 0;
+            char my1[9] = {0};
+            char msg[21] = {0};
+        } cap;
+
+        dstar_gmsk_cb_t cb{};
+        cb.onCallStart = [](const dstar_header_t *h, bool, void *c) {
+            auto *p = static_cast<RxCap *>(c);
+            p->gotStart = true;
+            if (h) dstar_copy_trimmed(p->my1, sizeof(p->my1), h->my1, 8);
+        };
+        cb.onVoiceFrame = [](const uint8_t *vf, void *c) {
+            auto *p = static_cast<RxCap *>(c);
+            uint8_t ab[DSTAR_AMBE_BITS];
+            int e = -1;
+            if (dstar_fec_decode(vf, ab, &e) && e == 0)
+                p->voiceCnt++;
+        };
+        cb.onMessage = [](const char *m, void *c) {
+            auto *p = static_cast<RxCap *>(c);
+            p->gotMsg = true;
+            strncpy(p->msg, m, 20);
+            p->msg[20] = '\0';
+        };
+        cb.onCallEnd = [](void *c) {
+            static_cast<RxCap *>(c)->gotEnd = true;
+        };
+
+        dstar_gmsk_rx_t rx;
+        dstar_gmsk_rx_init(&rx, &cb, &cap);
+        /* Leading carrier settle before burst */
+        std::vector<int16_t> lead(320, 1500);
+        dstar_gmsk_rx_feed(&rx, lead.data(), lead.size());
+        dstar_gmsk_rx_feed(&rx, pcm.data(), nSamps);
+
+        REQUIRE(cap.gotStart);
+        REQUIRE(std::string(cap.my1) == "LW1EXU");
+        REQUIRE(cap.voiceCnt >= 20);
+        REQUIRE(cap.gotMsg);
+        REQUIRE(std::string(cap.msg) == "OpenRTX DM-32UV v0.4");
+        REQUIRE(cap.gotEnd);
+    }
+}
+
+TEST_CASE("Satellite SGP4 propagator, Doppler shift, 24h pass predictor, Grid & SatStore",
+          "[dm32uv][sat][sgp4][v040]")
+{
+    /* 1) Maidenhead Grid <-> Lat/Lon round-trip */
+    int32_t lat = 0, lon = 0;
+    REQUIRE(sat_maidenhead_to_latlon("GF05tj", &lat, &lon));
+    char gridBack[7] = { 0 };
+    aprs_latLonToMaidenhead(lat, lon, gridBack);
+    REQUIRE(std::string(gridBack) == "GF05tj");
+
+    /* 2) SGP4 propagation & physical Doppler bounds for ISS LEO orbit */
+    sat_keps_t iss{};
+    iss.epochYear   = 2026;
+    iss.epochDay    = 358.5;
+    iss.inclDeg     = 51.6400;
+    iss.raanDeg     = 120.0000;
+    iss.ecc         = 0.0006500;
+    iss.argpDeg     = 90.0000;
+    iss.meanAnomDeg = 270.0000;
+    iss.meanMotion  = 15.5010;
+    iss.bstar       = 0.00012;
+
+    sat_sgp4_t sgp{};
+    REQUIRE(sat_sgp4_init(&sgp, &iss));
+
+    sat_obs_t obs{ -34.6037, -58.3816, 0.025 };
+    double jd0 = sat_ymd_to_jd(2026, 12, 24, 12, 0, 0.0);
+
+    sat_pass_t pass{};
+    REQUIRE(sat_predict_next_pass(&sgp, &obs, jd0, 5.0, 24.0, &pass));
+    REQUIRE(pass.found);
+    REQUIRE(pass.aosJd < pass.tcaJd);
+    REQUIRE(pass.tcaJd < pass.losJd);
+    REQUIRE(pass.maxElDeg >= 5.0);
+    REQUIRE(pass.arcCount == SAT_ARC_POINTS);
+
+    /* Verify Doppler sign: approaching at AOS+30s -> RX higher, receding at LOS-30s -> RX lower */
+    sat_look_t lkRise{}, lkSet{};
+    REQUIRE(sat_sgp4_look(&sgp, pass.aosJd + 30.0 / 86400.0, &obs, &lkRise));
+    REQUIRE(sat_sgp4_look(&sgp, pass.losJd - 30.0 / 86400.0, &obs, &lkSet));
+    REQUIRE(lkRise.rangeRateMs < 0.0);
+    REQUIRE(lkSet.rangeRateMs > 0.0);
+    REQUIRE(sat_doppler_rx(437800000u, lkRise.rangeRateMs) > 437801000u);
+    REQUIRE(sat_doppler_rx(437800000u, lkSet.rangeRateMs)  < 437799000u);
+    REQUIRE(sat_doppler_tx(145990000u, lkRise.rangeRateMs) < 145989500u);
+    REQUIRE(sat_doppler_tx(145990000u, lkSet.rangeRateMs)  > 145990500u);
+
+    /* 3) SatStore default catalog + save + SatTracker RIT/RF target */
+    sat_tracker_init();
+    REQUIRE(sat_store_count() >= 6u);
+    REQUIRE(sat_store_save());
+
+    datetime_t dt{};
+    dt.year = 26; dt.month = 12; dt.date = 24; dt.hour = 12; dt.minute = 0; dt.second = 0;
+    sat_list_item_t items[SAT_MAX_COUNT];
+    size_t nList = sat_tracker_buildPassList(&dt, nullptr, items, SAT_MAX_COUNT);
+    REQUIRE(nList >= 6u);
+
+    REQUIRE(sat_tracker_start(0u, &dt, nullptr));
+    sat_rf_target_t rf0{}, rf1{};
+    sat_tracker_getRfTarget(&rf0);
+    REQUIRE(rf0.active);
+    REQUIRE(rf0.rxHz > 437000000u);
+    sat_tracker_nudgeRit(1000);
+    sat_tracker_getRfTarget(&rf1);
+    REQUIRE(rf1.rxHz == rf0.rxHz + 1000u);
+    sat_tracker_resetRit();
+    sat_tracker_stop();
+    REQUIRE_FALSE(sat_tracker_isActive());
 }
 
 TEST_CASE("APRS 6-slicer I/Q demodulator handles FM de-emphasis twist, DC offset and NRZI DDS",

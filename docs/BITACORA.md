@@ -107,3 +107,19 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** fd6818.h, fd6818.c, radio_DM32UV.cpp, rtx.cpp, threads.c, ui.c, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md, releases/v0.3.2/
 - **Verificación:** Catch2 13/13 OK; C-SKY 310432 B (0 errores); QEMU modos PASA + arranque/teclas/perilla 84 MHz OK, heap 92088/97144 B, pad_conflict=0
 - **Siguiente paso:** Confirmar con usuario si flashea/prueba v0.3.2 o avanza directo a v0.4.0 (reemplazo completo clean-room GPLv3 de D-Star).
+
+## PASO #013 | 2026-12-25 00:49:53 -0300 | v0.3.2 | FLASH — Flasheo exitoso de v0.3.2 en Baofeng DM-32UV (/dev/ttyUSB0)
+
+- **Contexto:** `repo:main@fe4c672 (2 modificados)` | Binario: `310432 B (sha256:1eba6ccd90c7)`
+- **Detalle:** Flasheado releases/v0.3.2/openrtx-dm32uv-v0.3.2.bin (310432 B, 76/76 sectores 0x00C000-0x057FFF, SHA-256 1eba6ccd90c78262eb5aae721664b23eff72a5486a887fbbb033c8add35607d0) en /dev/ttyUSB0 a 250000 baud (JEDEC c84014) en 24 s.
+- **Archivos:** releases/v0.3.2/openrtx-dm32uv-v0.3.2.bin, releases/registro-flasheos.txt
+- **Verificación:** 76/76 sectores escritos y verificados OK en 24 s
+- **Siguiente paso:** Prueba rapida en campo de v0.3.2 (teclas/perilla, RX Save, cambio de modos) y arrancar v0.4.0 (reemplazo completo clean-room GPLv3 de D-Star).
+
+## PASO #014 | 2026-12-25 01:21:34 -0300 | v0.4.0 | BUILD — Release v0.4.0: D-Star clean-room GPLv3 + Modalidad Satelites verificada en 3 niveles
+
+- **Contexto:** `repo:main@fe4c672 (69 modificados)` | Binario: `358456 B (sha256:743d20fbab50)`
+- **Detalle:** Reemplazo completo clean-room GPLv3 del stack D-Star (Golay O(1), Viterbi soft, GMSK BT=0.5 8kHz soft, AMBE-2400 en hilo dedicado dstar_codec_worker, AFRX_RING 4096) + Modalidad completa de Satelites (SGP4 WGS-72, pases 24h con paso adaptativo, SatStore CRC-16 en 0xFE8000-0xFEFFFF, Doppler RX/TX en vivo + RIT perilla, ISS APRS ARISS, UI OpenRTX radar polar/lista/ajustes y tools/satelites-keps.py). Fix preventivo en QEMU: eliminado sat_blob_t del stack de sat_store_init y ampliado UI_THREAD_STKSIZE a 4096 B; corregido TEXT_ALIGN_RIGHT/CENTER en ui_sat.c.
+- **Archivos:** firmware/openrtx/src/protocols/DSTAR/, OpMode_DSTAR.cpp, hrc7000_dm32.cpp/.h, codec2_fixed/, sat_sgp4.c/.h, sat_store.c/.h, sat_tracker.c/.h, ui_sat.c, ui.c, ui_default.h, rtx.cpp, threads.c/.h, nvmem_DM32UV.c, platform.c, dm32uv_dsp_test.cpp, tools/satelites-keps.py, releases/v0.4.0/, docs/ESTADO_ACTUAL.md, docs/VERSIONES.md
+- **Verificación:** Catch2 13/13 OK (dm32uv_dsp_test 172 aserciones/9 casos); C-SKY 358456 B (0 errores); QEMU modos PASA (17 pantallas) + v040-sat PASA (24 pantallas visuales verificadas, 84 MHz, heap 75704/80760 B, pad_conflict=0, unimp=0)
+- **Siguiente paso:** Esperar confirmacion del usuario para flashear releases/v0.4.0/openrtx-dm32uv-v0.4.0.bin en /dev/ttyUSB0 y luego iterar mejoras de campo en v0.4.1+.

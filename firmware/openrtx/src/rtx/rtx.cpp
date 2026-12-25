@@ -18,12 +18,21 @@
 #endif
 #include "core/state.h"
 #include "core/utils.h"
+#include "core/sat_store.h"
+#include "core/sat_tracker.h"
 #include "protocols/APRS/aprs.h"
+#include <cstdlib>
+#include <stdlib.h>
+
+#ifdef CONFIG_DSTAR
+#include "dstar_codec_worker.h"
+#endif
 
 #ifdef PLATFORM_DM32UV
 #include "drivers/baseband/hrc7000_dm32.h"
 extern "C" {
 void radio_dm32uv_rxSleep(bool sleep);
+bool radio_dm32uv_retuneFast(uint32_t hz);
 bool radio_dm32uv_aprsTxBits(uint32_t hz, uint32_t powerMw, uint16_t carrierMs,
                              const uint8_t *nrziBits, size_t nbits);
 bool radio_dm32uv_isAmActive(void);
@@ -73,6 +82,12 @@ static bool      totLocked     = false;
 static bool      bclLocked     = false;
 static long long txStartMs     = 0;
 static uint8_t   prevOpStatus  = OFF;
+
+/* --- Satellite live Doppler tracking override state --- */
+static bool      satRfActive   = false;
+static uint32_t  satLastRxHz   = 0u;
+static bool      satLastAprs   = false;
+static rtxStatus_t savedUserRtx;
 
 static void applyChannelToStatus(rtxStatus_t *st, const channel_t *ch)
 {
@@ -166,8 +181,17 @@ static void runAprsBeacon()
         return;
 
     uint8_t frame[APRS_MAX_FRAME_LEN];
+    const char *digiCall = "WIDE1";
+    uint8_t digiSsid = 1u;
+    sat_rf_target_t satTgt;
+    sat_tracker_getRfTarget(&satTgt);
+    if (satTgt.active && satTgt.isAprs && !satTgt.isRxOnly && satTgt.txHz > 0u) {
+        freq = satTgt.txHz;
+        digiCall = "ARISS";
+        digiSsid = 0u;
+    }
     size_t flen = aprs_buildAx25Ui(frame, sizeof(frame), call, ssid,
-                                   "APORTX", 0u, "WIDE1", 1u, info);
+                                   "APORTX", 0u, digiCall, digiSsid, info);
     if (flen == 0u)
         return;
 
@@ -244,9 +268,137 @@ static uint32_t benchSeq = 0;
 
 static void runBench(const char *cmd)
 {
-    char reply[160];
+    char reply[192];
     if (strncmp(cmd, "PING", 4) == 0) {
         dm32_dbg_puts("\nBANCO PONG\n");
+        return;
+    }
+    if (strncmp(cmd, "DS", 2) == 0 && (cmd[2] == '\0' || cmd[2] == ' ')) {
+#ifdef CONFIG_DSTAR
+        uint32_t fr = 0, ff = 0, eb = 0, mu = 0;
+        dstar_worker_getStats(&fr, &ff, &eb, &mu);
+        snprintf(reply, sizeof(reply),
+                 "\nBANCO DS tramas=%lu fecMal=%lu errBits=%lu maxUs=%lu afDrops=%lu\n",
+                 (unsigned long)fr, (unsigned long)ff, (unsigned long)eb,
+                 (unsigned long)mu, (unsigned long)hrc7000_dm32_afrx_drops());
+        dstar_worker_resetStats();
+        dm32_dbg_puts(reply);
+#endif
+        return;
+    }
+    if (strncmp(cmd, "TIME ", 5) == 0) {
+        /* TIME YYYY-MM-DD HH:MM:SS (UTC) -> syncs internal RTC */
+        int yr = 0, mo = 0, dy = 0, hh = 0, mm = 0, ss = 0;
+        if (sscanf(cmd + 5, "%d-%d-%d %d:%d:%d", &yr, &mo, &dy, &hh, &mm, &ss) == 6
+            && yr >= 2000 && yr <= 2099 && mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31
+            && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59) {
+            datetime_t dt;
+            memset(&dt, 0, sizeof(dt));
+            dt.year   = (uint8_t)(yr - 2000);
+            dt.month  = (uint8_t)mo;
+            dt.date   = (uint8_t)dy;
+            dt.hour   = (uint8_t)hh;
+            dt.minute = (uint8_t)mm;
+            dt.second = (uint8_t)ss;
+#ifdef CONFIG_RTC
+            platform_setTime(dt);
+#endif
+            snprintf(reply, sizeof(reply), "\nSAT TIME OK %04d-%02d-%02d %02d:%02d:%02dZ\n",
+                     yr, mo, dy, hh, mm, ss);
+        } else {
+            snprintf(reply, sizeof(reply), "\nSAT TIME ERR\n");
+        }
+        dm32_dbg_puts(reply);
+        return;
+    }
+    if (strncmp(cmd, "SATQTH ", 7) == 0) {
+        long lat = 0, lon = 0, alt = 0;
+        if (sscanf(cmd + 7, "%ld %ld %ld", &lat, &lon, &alt) >= 2) {
+            sat_qth_t q;
+            sat_store_getQth(&q);
+            q.manLatMicroDeg = (int32_t)lat;
+            q.manLonMicroDeg = (int32_t)lon;
+            q.manAltM        = (int16_t)alt;
+            sat_store_setQth(&q);
+            snprintf(reply, sizeof(reply), "\nSAT QTH OK %ld %ld %ld\n", lat, lon, alt);
+        } else {
+            snprintf(reply, sizeof(reply), "\nSAT QTH ERR\n");
+        }
+        dm32_dbg_puts(reply);
+        return;
+    }
+    if (strncmp(cmd, "SATCLR", 6) == 0) {
+        sat_store_clear();
+        dm32_dbg_puts("\nSAT CLR OK\n");
+        return;
+    }
+    if (strncmp(cmd, "SATADD ", 7) == 0) {
+        /* Format: SATADD name|norad|dlHz|ulHz|ctcss10|flags|yr|day|incl|raan|ecc|argp|mo|no|bstar */
+        char line[184];
+        strncpy(line, cmd + 7, sizeof(line) - 1u);
+        line[sizeof(line) - 1u] = '\0';
+        char *tok[15] = { nullptr };
+        int nt = 0;
+        char *p = line;
+        while (nt < 15 && p != nullptr) {
+            tok[nt++] = p;
+            char *bar = strchr(p, '|');
+            if (bar != nullptr) {
+                *bar = '\0';
+                p = bar + 1;
+            } else {
+                p = nullptr;
+            }
+        }
+        if (nt == 15) {
+            sat_entry_t e;
+            memset(&e, 0, sizeof(e));
+            strncpy(e.name, tok[0], SAT_NAME_LEN - 1u);
+            e.noradId          = (uint32_t)strtoul(tok[1], nullptr, 10);
+            e.dlHz             = (uint32_t)strtoul(tok[2], nullptr, 10);
+            e.ulHz             = (uint32_t)strtoul(tok[3], nullptr, 10);
+            e.txCtcssX10       = (uint16_t)strtoul(tok[4], nullptr, 10);
+            e.flags            = (uint8_t)strtoul(tok[5], nullptr, 10);
+            e.keps.epochYear   = (uint16_t)strtoul(tok[6], nullptr, 10);
+            e.keps.epochDay    = strtod(tok[7], nullptr);
+            e.keps.inclDeg     = strtod(tok[8], nullptr);
+            e.keps.raanDeg     = strtod(tok[9], nullptr);
+            e.keps.ecc         = strtod(tok[10], nullptr);
+            e.keps.argpDeg     = strtod(tok[11], nullptr);
+            e.keps.meanAnomDeg = strtod(tok[12], nullptr);
+            e.keps.meanMotion  = strtod(tok[13], nullptr);
+            e.keps.bstar       = strtod(tok[14], nullptr);
+            if (sat_store_add(&e)) {
+                sat_qth_t q;
+                sat_store_getQth(&q);
+                q.tleYear = e.keps.epochYear;
+                q.tleDay  = (uint16_t)e.keps.epochDay;
+                sat_store_setQth(&q);
+                snprintf(reply, sizeof(reply), "\nSAT ADD OK %u %s\n",
+                         (unsigned)sat_store_count(), e.name);
+            } else {
+                snprintf(reply, sizeof(reply), "\nSAT ADD FULL\n");
+            }
+        } else {
+            snprintf(reply, sizeof(reply), "\nSAT ADD ERR %d\n", nt);
+        }
+        dm32_dbg_puts(reply);
+        return;
+    }
+    if (strncmp(cmd, "SATSAVE", 7) == 0) {
+        bool saved = sat_store_save();
+        snprintf(reply, sizeof(reply), "\nSAT SAVE %s %u\n",
+                 saved ? "OK" : "ERR", (unsigned)sat_store_count());
+        dm32_dbg_puts(reply);
+        return;
+    }
+    if (strncmp(cmd, "SATINFO", 7) == 0) {
+        sat_qth_t q;
+        sat_store_getQth(&q);
+        snprintf(reply, sizeof(reply), "\nSAT INFO n=%u tle=%u.%03u qth=%ld,%ld\n",
+                 (unsigned)sat_store_count(), (unsigned)q.tleYear, (unsigned)q.tleDay,
+                 (long)q.manLatMicroDeg, (long)q.manLonMicroDeg);
+        dm32_dbg_puts(reply);
         return;
     }
     if (strncmp(cmd, "TX", 2) != 0) {
@@ -447,9 +599,9 @@ void rtx_task()
     long long now = getTick();
 
 #ifdef PLATFORM_DM32UV
-    // Banco APRS: orden recibida por el cable
+    // Consola serie por cable (APRS banco + Satélites TLE/RTC)
     {
-        char benchCmd[64];
+        char benchCmd[192];
         if ((rtxStatus.opStatus != TX)
             && platform_dm32uv_takeCmd(benchCmd, sizeof(benchCmd)))
             runBench(benchCmd);
@@ -523,11 +675,69 @@ void rtx_task()
 #endif
 
     if (reconfigure) {
+        if (satRfActive)
+            savedUserRtx = rtxStatus;
         switchOpModeIfNeeded();
     }
 
-    // Dual Watch time-sliced RX scanning between VFO A and VFO B
-    if (dwEnabled && (rtxStatus.opStatus != TX)) {
+    // Satellite live Doppler RF controller (glitch-free RX retune + TX Doppler/CTCSS)
+    {
+        sat_rf_target_t sat;
+        sat_tracker_getRfTarget(&sat);
+        if (sat.active && (sat.rxHz > 0u)) {
+            if (!satRfActive) {
+                savedUserRtx = rtxStatus;
+                satRfActive  = true;
+                satLastRxHz  = 0u;
+                satLastAprs  = !sat.isAprs;
+            }
+            bool needFullCfg = (rtxStatus.opMode != OPMODE_FM)
+                            || (rtxStatus.bandwidth != BW_25)
+                            || (satLastAprs != sat.isAprs);
+            rtxStatus.opMode      = OPMODE_FM;
+            rtxStatus.bandwidth   = BW_25;
+            rtxStatus.aprsEn      = sat.isAprs;
+            rtxStatus.txFrequency = (sat.txHz > 0u) ? sat.txHz : sat.rxHz;
+            rtxStatus.rxToneEn    = 0u;
+            rtxStatus.txToneEn    = (sat.txCtcssX10 > 0u) ? 1u : 0u;
+            rtxStatus.txTone      = sat.txCtcssX10;
+            if (sat.isRxOnly)
+                rtxStatus.txDisable = 1u;
+
+            int32_t df = (satLastRxHz > 0u)
+                       ? ((int32_t)sat.rxHz - (int32_t)satLastRxHz) : 1000000;
+            if (df < 0) df = -df;
+
+            if (needFullCfg) {
+                rtxStatus.rxFrequency = sat.rxHz;
+                satLastRxHz = sat.rxHz;
+                satLastAprs = sat.isAprs;
+                switchOpModeIfNeeded();
+                reconfigure = true;
+            } else if ((rtxStatus.opStatus == RX) && (df >= 250)) {
+                rtxStatus.rxFrequency = sat.rxHz;
+                satLastRxHz = sat.rxHz;
+#ifdef PLATFORM_DM32UV
+                if (!radio_dm32uv_retuneFast(sat.rxHz))
+                    radio_updateConfiguration();
+#else
+                radio_updateConfiguration();
+#endif
+            }
+        } else if (satRfActive) {
+            /* Exited MENU_SAT_TRACK: cleanly restore previous user VFO/channel */
+            satRfActive = false;
+            satLastRxHz = 0u;
+            uint8_t curSt = rtxStatus.opStatus;
+            rtxStatus = savedUserRtx;
+            rtxStatus.opStatus = curSt;
+            switchOpModeIfNeeded();
+            reconfigure = true;
+        }
+    }
+
+    // Dual Watch time-sliced RX scanning between VFO A and VFO B (paused during sat track)
+    if (dwEnabled && !satRfActive && (rtxStatus.opStatus != TX)) {
         bool ptt = platform_getPttStatus();
         bool rxActive = currMode->rxSquelchOpen() || rtxStatus.lsfOk || rtxStatus.dstarOk;
 

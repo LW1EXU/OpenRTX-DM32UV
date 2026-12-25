@@ -1,10 +1,10 @@
 # Versiones y ramas
 
-Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0.5.0`, …).
+Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0.4.1`, …).
 
 ## Reglas de desarrollo por versiones
 
-1. Un cambio cohesivo y verificable por versión, encima de la última versión estable.
+1. Un cambio cohesivo y verificable por versión, encima de la última versión estable; mejoras y ajustes de campo sobre una versión mayor salen como sub-updates (`v0.4.1`, `v0.4.2`, …).
 2. Solo builds normales para uso diario (sin monitores de diagnóstico de prioridad 0 que puedan bloquear el sistema).
 3. Pasar siempre los 3 niveles de verificación (Catch2 + C-SKY + QEMU `pad_conflict=0`) y esperar confirmación del usuario antes de flashear.
 4. Licencia 100% limpia (`GPL-3.0-or-later`): toda implementación inspirada en OpenDMR es *clean-room* sobre estándares públicos (JARL D-STAR STD 7.0, SGP4).
@@ -15,10 +15,10 @@ Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0
 |---|---|---|---|
 | `v0.1.0`, `v0.2.0-alpha.1`, `v0.3.0` | históricas | Port inicial + Plan v4 consolidado | `releases/` y etiquetas |
 | `v0.3.1` | estable en campo | `v0.3.0` + APRS TX DDS nivel 32 + banco por cable | etiqueta `v0.3.1`, `releases/v0.3.1/` |
-| **`v0.3.2`** | **verificada (actual en `main`)** | Fixes base (`wakeFdIfSleeping`, `dstarOk`/`lsfOk`, cola UI con mutex) + `retuneFast` en vivo | etiqueta `v0.3.2`, `releases/v0.3.2/` |
-| `v0.4.0` | próximo | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) | planificado |
-| `v0.5.0` | planificado | Modalidad completa de trackeo de satélites (SGP4, pases, radar polar, Doppler RX/TX + offset perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | planificado |
-| `v0.6.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
+| `v0.3.2` | flasheada en handy | Fixes base (`wakeFdIfSleeping`, `dstarOk`/`lsfOk`, cola UI con mutex) + `retuneFast` en vivo | etiqueta `v0.3.2`, `releases/v0.3.2/` |
+| **`v0.4.0`** | **verificada (actual en `main`)** | Reemplazo completo *clean-room* GPLv3 de D-Star (GMSK BT=0.5, Viterbi soft, AMBE-2400 en hilo dedicado) + Modalidad completa de Satélites (SGP4, pases 24 h, radar polar, Doppler RX/TX + RIT perilla, `SatStore` en `0xFE8000`, script USB TLE/RTC, ISS APRS) | etiqueta `v0.4.0`, `releases/v0.4.0/` |
+| `v0.4.1+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
+| `v0.5.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
 
 ## Ramas de archivo
 

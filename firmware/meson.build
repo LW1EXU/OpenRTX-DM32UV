@@ -58,6 +58,9 @@ openrtx_src = ['openrtx/src/core/state.c',
                'openrtx/src/core/voicePromptUtils.c',
                'openrtx/src/core/voicePromptData.S',
                'openrtx/src/core/nvmem_access.c',
+               'openrtx/src/core/sat_sgp4.c',
+               'openrtx/src/core/sat_store.c',
+               'openrtx/src/core/sat_tracker.c',
                'openrtx/src/rtx/rtx.cpp',
                'openrtx/src/rtx/OpMode_FM.cpp',
                'openrtx/src/rtx/OpMode_M17.cpp',
@@ -71,21 +74,14 @@ openrtx_src = ['openrtx/src/core/state.c',
                'openrtx/src/protocols/M17/FrameDecoder.cpp',
                'openrtx/src/protocols/M17/LinkSetupFrame.cpp',
                'openrtx/src/rtx/OpMode_DSTAR.cpp',
-               'openrtx/src/protocols/DSTAR/air/air_softmodem.c',
-               'openrtx/src/protocols/DSTAR/dmr/ambe/ambeFec.c',
-               'openrtx/src/protocols/DSTAR/mbe/mbe_dsp.c',
-               'openrtx/src/protocols/DSTAR/mbe/mbe_est.c',
-               'openrtx/src/protocols/DSTAR/mbe/mbe_synth.c',
-               'openrtx/src/protocols/DSTAR/mbe/mbe_tab.c',
-               'openrtx/src/protocols/DSTAR/dstar/ambe2400.c',
-               'openrtx/src/protocols/DSTAR/dstar/ambe_wire.c',
-               'openrtx/src/protocols/DSTAR/dstar/dv_frame.c',
-               'openrtx/src/protocols/DSTAR/dstar/dv_stream.c']
+               'openrtx/src/protocols/DSTAR/dstar_fec.c',
+               'openrtx/src/protocols/DSTAR/dstar_proto.c',
+               'openrtx/src/protocols/DSTAR/dstar_gmsk.c',
+               'openrtx/src/protocols/DSTAR/dstar_vocoder.c',
+               'openrtx/src/protocols/DSTAR/dstar_codec_worker.cpp']
 
 openrtx_inc = ['openrtx/include', 'platform',
-               'openrtx/src/protocols/DSTAR',
-               'openrtx/src/protocols/DSTAR/dstar',
-               'openrtx/src/protocols/DSTAR/hal']
+               'openrtx/src/protocols/DSTAR']
 
 ##
 ## OpenRTX UI sources
@@ -94,6 +90,7 @@ openrtx_inc = ['openrtx/include', 'platform',
 ui_src_default = ['openrtx/src/ui/default/ui.c',
                   'openrtx/src/ui/default/ui_main.c',
                   'openrtx/src/ui/default/ui_menu.c',
+                  'openrtx/src/ui/default/ui_sat.c',
                   'openrtx/src/ui/default/ui_strings.c']
 
 ui_src_module17 = ['openrtx/src/ui/module17/ui.c',

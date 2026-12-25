@@ -63,6 +63,8 @@
 #include "core/battery.h"
 #include "core/input.h"
 #include "core/utils.h"
+#include "core/sat_store.h"
+#include "core/sat_tracker.h"
 #include "hwconfig.h"
 #include "core/voicePromptUtils.h"
 #include "core/beeps.h"
@@ -90,6 +92,13 @@ extern void _ui_drawSettingsGPS(ui_state_t* ui_state);
 #endif
 extern void _ui_drawMenuAprs(ui_state_t* ui_state);
 extern void _ui_drawMenuAprsDetail(ui_state_t* ui_state);
+extern void _ui_drawMenuSatList(ui_state_t* ui_state);
+extern void _ui_drawMenuSatTrack(ui_state_t* ui_state);
+extern void _ui_drawSettingsSat(ui_state_t* ui_state);
+extern void ui_sat_refreshList(void);
+extern size_t ui_sat_getListCount(void);
+extern bool ui_sat_getListEntry(size_t idx, uint8_t *satIdxOut);
+extern void ui_sat_cycleSetting(uint8_t item);
 extern void _ui_drawSettingsAccessibility(ui_state_t* ui_state);
 extern void _ui_drawMenuSettings(ui_state_t* ui_state);
 extern void _ui_drawMenuBackupRestore(ui_state_t* ui_state);
@@ -124,6 +133,7 @@ const char *menu_items[] =
     "GPS",
 #endif
     "APRS",
+    "Satellites",
     "Settings",
     "Info",
     "About"
@@ -2211,6 +2221,10 @@ void ui_updateFSM(bool *sync_rtx)
                         case M_APRS:
                             state.ui_screen = MENU_APRS;
                             break;
+                        case M_SATELLITES:
+                            ui_sat_refreshList();
+                            state.ui_screen = MENU_SAT_LIST;
+                            break;
                         case M_SETTINGS:
                             state.ui_screen = MENU_SETTINGS;
                             break;
@@ -2343,6 +2357,101 @@ void ui_updateFSM(bool *sync_rtx)
                     ui_state.menu_selected = ui_state.aprs_selected;
                 }
                 break;
+            // Satellite pass list screen
+            case MENU_SAT_LIST:
+            {
+                size_t total = ui_sat_getListCount() + 1u; /* +1 for Sat Settings */
+                if (msg.keys & KEY_UP || msg.keys & KNOB_LEFT)
+                    _ui_menuUp((uint8_t)total);
+                else if (msg.keys & KEY_DOWN || msg.keys & KNOB_RIGHT)
+                    _ui_menuDown((uint8_t)total);
+                else if (msg.keys & KEY_STAR) {
+                    ui_sat_refreshList();
+                    vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
+                } else if (msg.keys & KEY_ENTER) {
+                    size_t cnt = ui_sat_getListCount();
+                    if (ui_state.menu_selected >= cnt) {
+                        ui_state.menu_selected = 0;
+                        state.ui_screen = SETTINGS_SAT;
+                    } else {
+                        uint8_t satIdx = 0u;
+                        if (ui_sat_getListEntry(ui_state.menu_selected, &satIdx)
+                            && sat_tracker_start(satIdx, &state.time, &state.gps_data)) {
+                            state.ui_screen = MENU_SAT_TRACK;
+                            state.txDisable = false;
+                            *sync_rtx = true;
+                        }
+                    }
+                } else if (msg.keys & KEY_ESC) {
+                    _ui_menuBack(MENU_TOP);
+                }
+                break;
+            }
+            // Live Satellite Tracking screen (Doppler RX/TX + polar radar + RIT)
+            case MENU_SAT_TRACK:
+            {
+                if (msg.keys & KNOB_RIGHT || msg.keys & KEY_RIGHT) {
+                    sat_tracker_nudgeRit(500);
+                } else if (msg.keys & KNOB_LEFT || msg.keys & KEY_LEFT) {
+                    sat_tracker_nudgeRit(-500);
+                } else if (msg.keys & KEY_0) {
+                    sat_tracker_resetRit();
+                    vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
+                } else if (msg.keys & KEY_HASH) {
+                    static const uint32_t pwrSteps[] = {
+                        50u, 100u, 250u, 500u, 1000u, 2500u, 5000u, 8000u, 10000u
+                    };
+                    const size_t nPwr = sizeof(pwrSteps) / sizeof(pwrSteps[0]);
+                    size_t nextIdx = 0u;
+                    for (size_t i = 0; i < nPwr; ++i) {
+                        if (state.channel.power == pwrSteps[i]) {
+                            nextIdx = (i + 1u) % nPwr;
+                            break;
+                        }
+                        if (state.channel.power < pwrSteps[i]) {
+                            nextIdx = i;
+                            break;
+                        }
+                    }
+                    state.channel.power = pwrSteps[nextIdx];
+                    *sync_rtx = true;
+                    vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
+                } else if (msg.keys & KEY_ENTER) {
+                    sat_rf_target_t st;
+                    sat_tracker_getRfTarget(&st);
+                    if (st.active && st.isAprs && !st.isRxOnly) {
+                        rtx_requestAprsBeacon();
+                        vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
+                    }
+                } else if (msg.keys & KEY_ESC) {
+                    sat_tracker_stop();
+                    ui_sat_refreshList();
+                    state.ui_screen = MENU_SAT_LIST;
+                    *sync_rtx = true;
+                }
+                break;
+            }
+            // Satellite settings (Auto GPS / Manual Grid / Min Elevation / Reset TLE)
+            case SETTINGS_SAT:
+            {
+                if (msg.keys & KEY_UP || msg.keys & KNOB_LEFT)
+                    _ui_menuUp(4u);
+                else if (msg.keys & KEY_DOWN || msg.keys & KNOB_RIGHT)
+                    _ui_menuDown(4u);
+                else if (msg.keys & KEY_ENTER || msg.keys & KEY_RIGHT) {
+                    ui_sat_cycleSetting(ui_state.menu_selected);
+                    vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
+                } else if (msg.keys & KEY_STAR) {
+                    sat_store_save();
+                    vp_beep(BEEP_KEY_GENERIC, LONG_BEEP);
+                } else if (msg.keys & KEY_ESC) {
+                    sat_store_save();
+                    ui_sat_refreshList();
+                    ui_state.menu_selected = 0;
+                    state.ui_screen = MENU_SAT_LIST;
+                }
+                break;
+            }
             // Settings menu screen
             case MENU_SETTINGS:
                 if(msg.keys & KEY_UP || msg.keys & KNOB_LEFT)
@@ -3652,8 +3761,10 @@ void ui_updateFSM(bool *sync_rtx)
                 break;
         }
 
-        // Enable Tx if and only if in MAIN_VFO or MAIN_MEM and macro menu is closed
-        bool allowTx = ((state.ui_screen == MAIN_VFO) || (state.ui_screen == MAIN_MEM))
+        // Enable Tx if and only if in MAIN_VFO, MAIN_MEM or MENU_SAT_TRACK and macro menu is closed
+        bool allowTx = ((state.ui_screen == MAIN_VFO)
+                        || (state.ui_screen == MAIN_MEM)
+                        || (state.ui_screen == MENU_SAT_TRACK))
                        && (macro_menu == false);
         if (state.txDisable == allowTx)
         {
@@ -3766,6 +3877,15 @@ bool ui_updateGUI()
             break;
         case MENU_APRS_DETAIL:
             _ui_drawMenuAprsDetail(&ui_state);
+            break;
+        case MENU_SAT_LIST:
+            _ui_drawMenuSatList(&ui_state);
+            break;
+        case MENU_SAT_TRACK:
+            _ui_drawMenuSatTrack(&ui_state);
+            break;
+        case SETTINGS_SAT:
+            _ui_drawSettingsSat(&ui_state);
             break;
         // Settings menu screen
         case MENU_SETTINGS:

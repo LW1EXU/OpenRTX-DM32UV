@@ -45,6 +45,9 @@ set(ORTX_CORE
     ${ORTX}/openrtx/src/core/dsp.cpp
     ${ORTX}/openrtx/src/core/voicePromptUtils.c
     ${ORTX}/openrtx/src/core/reflectors.c
+    ${ORTX}/openrtx/src/core/sat_sgp4.c
+    ${ORTX}/openrtx/src/core/sat_store.c
+    ${ORTX}/openrtx/src/core/sat_tracker.c
     ${ORTX}/openrtx/src/protocols/APRS/aprs.c)
 
 # --- Default UI -------------------------------------------------------------
@@ -52,6 +55,7 @@ set(ORTX_UI
     ${ORTX}/openrtx/src/ui/default/ui.c
     ${ORTX}/openrtx/src/ui/default/ui_main.c
     ${ORTX}/openrtx/src/ui/default/ui_menu.c
+    ${ORTX}/openrtx/src/ui/default/ui_sat.c
     ${ORTX}/openrtx/src/ui/default/ui_strings.c)
 
 # --- DM-32UV platform and board drivers -------------------------------------
@@ -102,21 +106,18 @@ set(ORTX_M17
     ${ORTX}/platform/drivers/baseband/Modulator_HRC7000.cpp
     ${ORTX}/platform/drivers/baseband/Demodulator_HRC7000.cpp
     ${ORTX}/platform/targets/DM-32UV/codec2_fixed/codec2_fixed_3200.c
-    ${ORTX}/platform/targets/DM-32UV/codec2_fixed/codec2_dm32uv.c)
+    ${ORTX}/platform/targets/DM-32UV/codec2_fixed/codec2_dm32uv.c
+    ${ORTX}/platform/targets/DM-32UV/codec2_fixed/mbe/mbe_dsp.c
+    ${ORTX}/platform/targets/DM-32UV/codec2_fixed/mbe/mbe_tab.c)
 
-# --- D-Star DV (GMSK FM-RAM TX + 8 kHz Softmodem RX + Fixed-Point AMBE2400) -
+# --- D-Star DV (Clean-room JARL STD 7.0 GMSK + Decoupled AMBE-2400) ---------
 set(ORTX_DSTAR
     ${ORTX}/openrtx/src/rtx/OpMode_DSTAR.cpp
-    ${ORTX}/openrtx/src/protocols/DSTAR/air/air_softmodem.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/dmr/ambe/ambeFec.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/mbe/mbe_dsp.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/mbe/mbe_est.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/mbe/mbe_synth.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/mbe/mbe_tab.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/dstar/ambe2400.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/dstar/ambe_wire.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/dstar/dv_frame.c
-    ${ORTX}/openrtx/src/protocols/DSTAR/dstar/dv_stream.c)
+    ${ORTX}/openrtx/src/protocols/DSTAR/dstar_fec.c
+    ${ORTX}/openrtx/src/protocols/DSTAR/dstar_proto.c
+    ${ORTX}/openrtx/src/protocols/DSTAR/dstar_gmsk.c
+    ${ORTX}/openrtx/src/protocols/DSTAR/dstar_vocoder.c
+    ${ORTX}/openrtx/src/protocols/DSTAR/dstar_codec_worker.cpp)
 
 set(ORTX_STUBS
     ${ORTX}/platform/drivers/stubs/cps_io_stub.c
@@ -141,8 +142,6 @@ target_include_directories(openrtx_dm32uv PRIVATE
     ${ORTX}/platform/drivers/baseband/fd6818
     ${ORTX}/platform/drivers/NVM
     ${ORTX}/openrtx/src/protocols/DSTAR
-    ${ORTX}/openrtx/src/protocols/DSTAR/dstar
-    ${ORTX}/openrtx/src/protocols/DSTAR/hal
     ${ORTX}/lib/minmea/include
     ${ORTX}/lib/QRCode/include)
 

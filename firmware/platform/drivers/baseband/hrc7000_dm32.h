@@ -60,6 +60,7 @@ void hrc7000_dm32_afrx_tap_fm(bool enable);
 void hrc7000_dm32_afrx_stop(void);
 size_t hrc7000_dm32_afrx_read(int16_t *dst, size_t max_samples, uint32_t timeout_ms);
 bool hrc7000_dm32_afrx_running(void);
+uint32_t hrc7000_dm32_afrx_drops(void);
 
 /* D-Star 4800 sym/s GMSK transmit through HR_C7000 FM sample RAM (MODEM_IRQ bit 15).
  * Polyphase Gaussian shaper: BT=0.45 pre-equalized for RF-A, BT=0.49 for RF-B. */

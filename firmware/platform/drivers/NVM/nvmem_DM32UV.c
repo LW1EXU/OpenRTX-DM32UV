@@ -33,7 +33,10 @@
 #define FLASH_SIZE 0x1000000u /* 16 MB */
 #define WINDOW_BASE 0xFE0000u /* the only area OpenRTX writes */
 #define WINDOW_SIZE 0x10000u  /* 64 KB */
-#define EEEP_SIZE 0x8000u     /* 8 sectors for the emulated EEPROM */
+#define EEEP_SIZE 0x8000u     /* 8 sectors for the emulated EEPROM (0xFE0000-0xFE7FFF) */
+#define SAT_FLASH_BASE (WINDOW_BASE + EEEP_SIZE) /* 0xFE8000-0xFEFFFF (32 KB protected) */
+#define SAT_FLASH_SIZE 0x8000u
+#define SAT_SECTOR_SIZE 0x1000u
 #define SPI_CLK_DIV 4u        /* 84 MHz APB / 4 = 21 MHz (RF 10) */
 
 /* Records in the emulated EEPROM */
@@ -299,4 +302,33 @@ int nvm_writeVfoBChannelData(const channel_t *vfoB)
 {
     int ret = writeRecord(REC_VFO_B, vfoB, sizeof(channel_t), &vfoBState);
     return (ret < 0) ? -1 : 0;
+}
+
+/* Protected satellite catalog/QTH storage strictly inside 0xFE8000-0xFEFFFF
+ * (enforced by both offset bounds and guard_write/guard_erase). */
+bool nvm_satRead(uint32_t offset, void *buf, size_t len)
+{
+    if (!nvmReady || (buf == NULL) || (len == 0u)
+        || (offset >= SAT_FLASH_SIZE) || (len > (SAT_FLASH_SIZE - offset)))
+        return false;
+    return guard_read(&dataFlash, SAT_FLASH_BASE + offset, buf, len) == 0;
+}
+
+bool nvm_satWrite(uint32_t offset, const void *buf, size_t len)
+{
+    if (!nvmReady || (buf == NULL) || (len == 0u)
+        || (offset >= SAT_FLASH_SIZE) || (len > (SAT_FLASH_SIZE - offset)))
+        return false;
+
+    uint32_t startAddr = SAT_FLASH_BASE + offset;
+    uint32_t endAddr   = startAddr + (uint32_t)len;
+    uint32_t firstSec  = startAddr & ~(SAT_SECTOR_SIZE - 1u);
+    uint32_t lastSec   = (endAddr - 1u) & ~(SAT_SECTOR_SIZE - 1u);
+
+    for (uint32_t sec = firstSec; sec <= lastSec; sec += SAT_SECTOR_SIZE) {
+        if (guard_erase(&dataFlash, sec, SAT_SECTOR_SIZE) != 0)
+            return false;
+    }
+
+    return guard_write(&dataFlash, startAddr, buf, len) == 0;
 }

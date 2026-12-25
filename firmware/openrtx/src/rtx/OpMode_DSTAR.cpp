@@ -1,18 +1,15 @@
 /*
  * SPDX-FileCopyrightText: Copyright 2026 OpenRTX Contributors
- * SPDX-FileCopyrightText: Copyright 2026 lyra XE1POC
- * SPDX-FileCopyrightText: Copyright 2026 The RadioFoundry Authors
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * D-Star DV operating mode for OpenRTX (GMSK 4800 sym/s + fixed-point AMBE 2400).
+ * Clean-room D-STAR DV operating mode for OpenRTX DM-32UV (v0.4.0).
  *
- * On DM-32UV:
- *  - RX reads 8 kHz discriminator samples via hrc7000_dm32_afrx_read(), runs
- *    air_softmodem (binary Gaussian 4800 sym/s) -> dstar_stream -> AMBE 2400
- *    decoder -> speaker PCM output stream.
- *  - TX captures 8 kHz mic PCM -> AMBE 2400 encoder -> dstar_frame_encode +
- *    slow data -> hrc7000_dm32_gmsk_push_bits() (HR_C7000 FM sample RAM).
+ * Architecture:
+ *  - rtx_thread (THREAD_PRIO_RT=3): fast GMSK 4800 bit/s soft-output RX &
+ *    polyphase BT=0.5 TX framing only (< 0.5 ms per 20 ms frame).
+ *  - dstar_codec_worker (THREAD_PRIO_HIGH=2): AMBE-2400 encode/decode, Golay
+ *    FEC, mic capture, and speaker playback. Zero RT starvation / zero freezes.
  */
 #include "rtx/OpMode_DSTAR.hpp"
 #include "interfaces/audio.h"
@@ -22,137 +19,36 @@
 #include "core/state.h"
 #include <cstdlib>
 #include <cstring>
+#include <cstdio>
 
 #ifdef PLATFORM_DM32UV
 #include "drivers/baseband/hrc7000_dm32.h"
 #endif
 
 extern "C" {
-#include "air/air_softmodem.h"
-#include "dstar/ambe2400.h"
-#include "dstar/ambe_wire.h"
-#include "dstar/dv_frame.h"
-#include "dstar/dv_stream.h"
+#include "dstar_fec.h"
+#include "dstar_proto.h"
+#include "dstar_gmsk.h"
+#include "dstar_codec_worker.h"
+}
+
+static volatile uint16_t dstarBenchToneHz = 0u;
+
+extern "C" void dstar_bench_setTone(uint16_t hz)
+{
+    dstarBenchToneHz = hz;
 }
 
 namespace
 {
 
-constexpr size_t DSTAR_PCM_SAMPLES = 160u;
-constexpr size_t DSTAR_DMA_SAMPLES = DSTAR_PCM_SAMPLES * 2u;
-constexpr long long DSTAR_CALL_TIMEOUT_MS = 400;
-
-static const uint8_t dstarSilenceFrame[DSTAR_VOICE_BYTES] = {
-    0x9eu, 0x8du, 0x32u, 0x88u, 0x26u, 0x1au, 0x3fu, 0x61u, 0xe8u
-};
-
-/* Binary Gaussian 4800 sym/s RX profile (DM32-nxdn-p25 dv_engine.c) */
-static const air_profile_t dstarRxProfile = {
-    4800u,
-    2u,
-    AIR_SHAPE_GAUSS,
-    45u,
-    1200u,
-    AIR_TIMING_CONTINUOUS,
-    0u,
-    0u,
-    DSTAR_FRAME_BITS * DSTAR_SUPERFRAME_FRAMES,
-    0u,
-    DSTAR_IDLE_DIBITS,
-    4u,
-    {
-        { 0u, 24u, 1u, AIR_SYNC_START_ONLY, 0,
-          { 0xddu, 0xddu, 0xd5u, 0xd7u, 0xddu, 0xffu } },
-        { 1u, 24u, 1u, AIR_SYNC_START_ONLY, 0,
-          { 0x77u, 0x77u, 0x7fu, 0x7du, 0x77u, 0x55u } },
-        { 2u, 24u, 1u, 0u, 0,
-          { 0x77u, 0x77u, 0x75u, 0xdfu, 0xd7u, 0x7fu } },
-        { 3u, 24u, 1u, 0u, 0,
-          { 0xddu, 0xddu, 0xdfu, 0x75u, 0x7du, 0xd5u } },
-    },
-};
-
-static void copyTrimmed(char *dst, size_t dstLen, const uint8_t *src, size_t n)
-{
-    size_t len = (n < (dstLen - 1u)) ? n : (dstLen - 1u);
-    for (size_t i = 0; i < len; ++i) {
-        uint8_t c = src[i];
-        dst[i] = (c >= 0x20u && c <= 0x7Eu) ? static_cast<char>(c) : ' ';
-    }
-    dst[len] = '\0';
-    while ((len > 0u) && (dst[len - 1u] == ' '))
-        dst[--len] = '\0';
-}
-
-static void padField(uint8_t *dst, size_t n, const char *src,
-                     const char *fallback)
-{
-    const char *s = (src != nullptr && src[0] != '\0') ? src : fallback;
-    size_t slen = (s != nullptr) ? strlen(s) : 0u;
-    for (size_t i = 0; i < n; ++i) {
-        char c = (i < slen) ? s[i] : ' ';
-        if (c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - 'a' + 'A');
-        dst[i] = static_cast<uint8_t>(c);
-    }
-}
-
-/* Format a D-Star 8-char RPT1/RPT2 callsign with the module letter strictly in
- * column 8 (index 7), as required by ircDDBGateway / MMDVMHost / Pi-Star / WPSD.
- * Examples: "LU1AB B" -> "LU1AB  B", "LW1EXU B" -> "LW1EXU B", "" -> "<call> <mod>". */
-static void formatDstarRepeater(uint8_t dst[8], const char *configured,
-                                const char *fallbackCall, char defaultMod)
-{
-    memset(dst, ' ', 8u);
-    const char *src = (configured != nullptr && configured[0] != '\0')
-                    ? configured : fallbackCall;
-    if (src == nullptr || src[0] == '\0')
-        src = "N0CALL";
-
-    char clean[9] = { 0 };
-    size_t len = 0u;
-    for (size_t i = 0; src[i] != '\0' && len < 8u; ++i) {
-        char c = src[i];
-        if (c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - 'a' + 'A');
-        clean[len++] = c;
-    }
-    while (len > 0u && clean[len - 1u] == ' ')
-        len--;
-
-    char mod = defaultMod;
-    if (configured != nullptr && configured[0] != '\0' && len >= 2u) {
-        /* If user entered "<CALL> <MOD>" or 8-char "<CALL><MOD>", extract trailing module */
-        char last = clean[len - 1u];
-        if (last >= 'A' && last <= 'Z' && (len == 8u || clean[len - 2u] == ' ')) {
-            mod = last;
-            len--;
-            while (len > 0u && clean[len - 1u] == ' ')
-                len--;
-        }
-    }
-
-    size_t callLen = (len > 7u) ? 7u : len;
-    for (size_t i = 0; i < callLen; ++i)
-        dst[i] = static_cast<uint8_t>(clean[i]);
-    dst[7] = static_cast<uint8_t>(mod);
-}
-
-static bool isDstarGatewayCommand(const char *ur)
-{
-    if (ur == nullptr || strlen(ur) < 8u)
-        return false;
-    char c = ur[7];
-    if (c >= 'a' && c <= 'z')
-        c = static_cast<char>(c - 'a' + 'A');
-    return (c == 'L' || c == 'U' || c == 'I' || c == 'E');
-}
+constexpr long long DSTAR_CALL_TIMEOUT_MS = 450;
 
 #ifdef PLATFORM_DM32UV
 static void pushPackedBitsLsb(const uint8_t *bytes, size_t nbits)
 {
     uint8_t unpacked[128];
-    size_t i = 0;
+    size_t i = 0u;
     while (i < nbits) {
         size_t chunk = nbits - i;
         if (chunk > sizeof(unpacked))
@@ -170,75 +66,51 @@ static void pushPackedBitsLsb(const uint8_t *bytes, size_t nbits)
 } // namespace
 
 struct OpMode_DSTAR::Impl {
-    air_softmodem_t softmodem;
-    dstar_stream_t rxStreamParser;
-    dstar_ambe_t codec;
-    uint32_t sampleTimeUs;
-    long long lastVoiceMs;
-    rtxStatus_t *curStatus;
-    OpMode_DSTAR *owner;
-
-    /* Audio DMA buffers */
-    stream_sample_t rxBuf[DSTAR_DMA_SAMPLES];
-    stream_sample_t txBuf[DSTAR_DMA_SAMPLES];
-
-    /* TX framing state */
-    uint8_t txSlowHeader[DSTAR_HEADER_WITH_FCS];
-    dstar_tx_data_t txData;
-    uint8_t txSeq;
-    uint8_t txCycle;
-
-    /* MBE TX voice conditioner state (236 Hz HPF + fixed-point Q8 soft-knee AGC) */
-    int32_t hpfPrevX;
-    int32_t hpfPrevY;
-    uint16_t agcGainQ8;
-    /* MBE RX post-filter continuity sample */
-    int16_t rxPrevSample;
-
-    static inline int16_t softLimit16(int32_t s)
-    {
-        constexpr int32_t KNEE = 24000;
-        if (s > KNEE) {
-            s = KNEE + ((s - KNEE) >> 2);
-            if (s > 31500) s = 31500;
-        } else if (s < -KNEE) {
-            s = -KNEE + ((s + KNEE) >> 2);
-            if (s < -31500) s = -31500;
-        }
-        return static_cast<int16_t>(s);
-    }
+    dstar_gmsk_rx_t gmskRx;
+    dstar_slow_tx_t slowTx;
+    long long       lastVoiceMs;
+    long long       nextTxFrameMs;
+    rtxStatus_t    *curStatus;
+    OpMode_DSTAR   *owner;
 
     static void applyHeader(Impl *im, const dstar_header_t *hdr)
     {
         if (im->curStatus == nullptr || hdr == nullptr)
             return;
-        copyTrimmed(im->curStatus->DSTAR_my1, sizeof(im->curStatus->DSTAR_my1),
-                    hdr->my, 8u);
-        copyTrimmed(im->curStatus->DSTAR_my2, sizeof(im->curStatus->DSTAR_my2),
-                    hdr->suffix, 4u);
-        copyTrimmed(im->curStatus->DSTAR_ur, sizeof(im->curStatus->DSTAR_ur),
-                    hdr->ur, 8u);
-        copyTrimmed(im->curStatus->DSTAR_rpt1, sizeof(im->curStatus->DSTAR_rpt1),
-                    hdr->rpt1, 8u);
-        copyTrimmed(im->curStatus->DSTAR_rpt2, sizeof(im->curStatus->DSTAR_rpt2),
-                    hdr->rpt2, 8u);
+        dstar_copy_trimmed(im->curStatus->DSTAR_my1, sizeof(im->curStatus->DSTAR_my1),
+                           hdr->my1, 8u);
+        dstar_copy_trimmed(im->curStatus->DSTAR_my2, sizeof(im->curStatus->DSTAR_my2),
+                           hdr->my2, 4u);
+        dstar_copy_trimmed(im->curStatus->DSTAR_ur, sizeof(im->curStatus->DSTAR_ur),
+                           hdr->ur, 8u);
+        dstar_copy_trimmed(im->curStatus->DSTAR_rpt1, sizeof(im->curStatus->DSTAR_rpt1),
+                           hdr->rpt1, 8u);
+        dstar_copy_trimmed(im->curStatus->DSTAR_rpt2, sizeof(im->curStatus->DSTAR_rpt2),
+                           hdr->rpt2, 8u);
         im->curStatus->dstarOk = true;
     }
 
-    static void onCallStart(const dstar_header_t *hdr, void *ctx)
+    static void onCallStart(const dstar_header_t *hdr, bool lateEntry, void *ctx)
     {
+        (void)lateEntry;
         auto *im = static_cast<Impl *>(ctx);
-        dstar_ambe_reset(&im->codec);
-        im->rxPrevSample = 0;
+        OpMode_DSTAR *self = im->owner;
         im->lastVoiceMs = getTick();
-        im->owner->callActive = true;
+        self->callActive = true;
+
         if (im->curStatus != nullptr) {
             im->curStatus->DSTAR_msg[0] = '\0';
-            if (hdr != nullptr) {
+            if (hdr != nullptr)
                 applyHeader(im, hdr);
-            } else {
+            else
                 im->curStatus->dstarOk = true;
-            }
+        }
+
+        if (audioPath_getStatus(self->rxAudioPath) == PATH_CLOSED)
+            self->rxAudioPath = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_RX);
+        if (audioPath_getStatus(self->rxAudioPath) == PATH_OPEN) {
+            bool agc = (im->curStatus == nullptr) || im->curStatus->dstarAgc;
+            dstar_worker_startRx(self->rxAudioPath, agc);
         }
     }
 
@@ -248,71 +120,22 @@ struct OpMode_DSTAR::Impl {
         applyHeader(im, hdr);
     }
 
-    static void onMessage(const char text[DSTAR_MESSAGE_CHARS + 1], void *ctx)
+    static void onMessage(const char msg[DSTAR_MSG_MAX + 1u], void *ctx)
     {
         auto *im = static_cast<Impl *>(ctx);
-        if (im->curStatus != nullptr && text != nullptr) {
-            strncpy(im->curStatus->DSTAR_msg, text,
+        if (im->curStatus != nullptr && msg != nullptr) {
+            strncpy(im->curStatus->DSTAR_msg, msg,
                     sizeof(im->curStatus->DSTAR_msg) - 1u);
             im->curStatus->DSTAR_msg[sizeof(im->curStatus->DSTAR_msg) - 1u] = '\0';
         }
     }
 
-    static void onVoice(const uint8_t frame[DSTAR_VOICE_BYTES], void *ctx)
+    static void onVoiceFrame(const uint8_t voice[DSTAR_VOICE_BYTES], void *ctx)
     {
         auto *im = static_cast<Impl *>(ctx);
-        OpMode_DSTAR *self = im->owner;
         im->lastVoiceMs = getTick();
-        self->callActive = true;
-
-        uint8_t ambeBits[DSTAR_AMBE_BITS];
-        bool ok = dstar_ambe_wire_decode(frame, ambeBits);
-
-        uint8_t pthSts = audioPath_getStatus(self->rxAudioPath);
-        if (pthSts == PATH_CLOSED) {
-            self->rxAudioPath = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_RX);
-            pthSts = audioPath_getStatus(self->rxAudioPath);
-        }
-        if (pthSts != PATH_OPEN)
-            return;
-
-        if (self->rxStream < 0) {
-            memset(im->rxBuf, 0, sizeof(im->rxBuf));
-            self->rxStream = audioStream_start(
-                self->rxAudioPath, im->rxBuf, DSTAR_DMA_SAMPLES, 8000u,
-                static_cast<uint8_t>(STREAM_OUTPUT) | static_cast<uint8_t>(BUF_CIRC_DOUBLE));
-            if (self->rxStream < 0)
-                return;
-            outputStream_sync(self->rxStream, false);
-        }
-
-        stream_sample_t *dst = outputStream_getIdleBuffer(self->rxStream);
-        if (dst == nullptr)
-            return;
-
-        bool optOn = (im->curStatus == nullptr) || im->curStatus->dstarAgc;
-        if (optOn) {
-            /* Use MBE's native Packet Loss Concealment (bits == NULL on FEC failure)
-             * instead of hard silence clicks, then apply a gentle zero-phase 3-tap
-             * [1, 6, 1]/8 post-filter + +2 dB soft-limited makeup gain. */
-            dstar_ambe_decode(&im->codec, ok ? ambeBits : nullptr, dst);
-            int16_t prev = im->rxPrevSample;
-            for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
-                int16_t cur = dst[i];
-                int16_t nxt = ((i + 1u) < DSTAR_PCM_SAMPLES) ? dst[i + 1u] : cur;
-                int32_t flt = ((int32_t)prev + (int32_t)cur * 6 + (int32_t)nxt + 4) >> 3;
-                prev = cur;
-                dst[i] = softLimit16((flt * 5) >> 2);
-            }
-            im->rxPrevSample = prev;
-        } else {
-            if (ok)
-                dstar_ambe_decode(&im->codec, ambeBits, dst);
-            else
-                memset(dst, 0, DSTAR_PCM_SAMPLES * sizeof(int16_t));
-        }
-
-        outputStream_sync(self->rxStream, true);
+        im->owner->callActive = true;
+        dstar_worker_pushRxVoice(voice);
     }
 
     static void onCallEnd(void *ctx)
@@ -322,22 +145,6 @@ struct OpMode_DSTAR::Impl {
         im->owner->stopRxAudio();
         if (im->curStatus != nullptr)
             im->curStatus->dstarOk = false;
-    }
-
-    static void onSoftmodemChunk(const air_chunk_t *chunk, void *ctx)
-    {
-        auto *im = static_cast<Impl *>(ctx);
-        if (chunk == nullptr)
-            return;
-        if (chunk->flags & (AIR_CHUNK_GAP | AIR_CHUNK_NO_SIGNAL)) {
-            dstar_stream_reset(&im->rxStreamParser);
-            if (chunk->flags & AIR_CHUNK_NO_SIGNAL)
-                return;
-        }
-        for (uint16_t i = 0; i < chunk->nsyms; ++i) {
-            unsigned sym = (chunk->hard[i >> 2] >> (6u - 2u * (i & 3u))) & 3u;
-            dstar_stream_bit(&im->rxStreamParser, (sym & 2u) ? 0u : 1u);
-        }
     }
 };
 
@@ -355,48 +162,37 @@ OpMode_DSTAR::~OpMode_DSTAR()
 
 void OpMode_DSTAR::stopRxAudio()
 {
-    if (rxStream >= 0) {
-        audioStream_terminate(rxStream);
-        rxStream = -1;
-    }
+    dstar_worker_stop();
     audioPath_release(rxAudioPath);
     rxAudioPath = 0;
 }
 
 void OpMode_DSTAR::stopTxAudio()
 {
-    if (txStream >= 0) {
-        audioStream_terminate(txStream);
-        txStream = -1;
-    }
+    dstar_worker_stop();
     audioPath_release(txAudioPath);
     txAudioPath = 0;
 }
 
 void OpMode_DSTAR::enable()
 {
-    if (impl == nullptr) {
+    if (impl == nullptr)
         impl = static_cast<Impl *>(calloc(1, sizeof(Impl)));
-    }
+
     if (impl != nullptr) {
         impl->owner = this;
-        dstar_stream_ops_t ops = {
+        dstar_gmsk_cb_t cb = {
             Impl::onCallStart,
-            Impl::onVoice,
-            Impl::onCallEnd,
-            Impl::onMessage,
-            nullptr,
             Impl::onLateHeader,
+            Impl::onMessage,
+            Impl::onVoiceFrame,
+            Impl::onCallEnd,
         };
-        dstar_stream_init(&impl->rxStreamParser, &ops, impl);
-        air_softmodem_rx_open(&impl->softmodem, &dstarRxProfile, 8000u, 0u,
-                              Impl::onSoftmodemChunk, impl);
-        dstar_ambe_reset(&impl->codec);
-        impl->sampleTimeUs = 0;
+        dstar_gmsk_rx_init(&impl->gmskRx, &cb, impl);
         impl->lastVoiceMs = 0;
+        impl->nextTxFrameMs = 0;
     }
 
-    dsp_resetState(micDcBlock);
     callActive = false;
     startRx = true;
     startTx = false;
@@ -432,26 +228,17 @@ void OpMode_DSTAR::update(rtxStatus_t *const status, const bool newCfg)
         impl->curStatus = status;
 
     switch (status->opStatus) {
-        case OFF:
-            offState(status);
-            break;
-        case RX:
-            rxState(status);
-            break;
-        case TX:
-            txState(status);
-            break;
-        default:
-            break;
+        case OFF: offState(status); break;
+        case RX:  rxState(status);  break;
+        case TX:  txState(status);  break;
+        default:  break;
     }
 
     switch (status->opStatus) {
         case RX:
             platform_ledOff(RED);
-            if (callActive)
-                platform_ledOn(GREEN);
-            else
-                platform_ledOff(GREEN);
+            if (callActive) platform_ledOn(GREEN);
+            else            platform_ledOff(GREEN);
             break;
         case TX:
             platform_ledOff(GREEN);
@@ -480,7 +267,7 @@ void OpMode_DSTAR::offState(rtxStatus_t *const status)
         return;
     }
 
-    sleepFor(0, 30);
+    sleepFor(0, 25);
 }
 
 void OpMode_DSTAR::rxState(rtxStatus_t *const status)
@@ -489,10 +276,8 @@ void OpMode_DSTAR::rxState(rtxStatus_t *const status)
         startRx = false;
         callActive = false;
         status->dstarOk = false;
-        if (impl != nullptr) {
-            dstar_stream_reset(&impl->rxStreamParser);
-            air_softmodem_rx_reset(&impl->softmodem);
-        }
+        if (impl != nullptr)
+            dstar_gmsk_rx_reset(&impl->gmskRx);
         radio_enableRx();
 #ifdef PLATFORM_DM32UV
         hrc7000_dm32_afrx_start();
@@ -500,17 +285,18 @@ void OpMode_DSTAR::rxState(rtxStatus_t *const status)
     }
 
 #ifdef PLATFORM_DM32UV
-    if (impl != nullptr) {
-        if (!hrc7000_dm32_afrx_running()) {
-            sleepFor(0, 20);
-        } else {
-            int16_t buf[256];
-            size_t n = hrc7000_dm32_afrx_read(buf, 256u, 35u);
-            if (n > 0u) {
-                air_softmodem_rx(&impl->softmodem, buf, static_cast<uint16_t>(n),
-                                 impl->sampleTimeUs);
-                impl->sampleTimeUs += static_cast<uint32_t>(n) * 125u;
-            }
+    if (impl != nullptr && hrc7000_dm32_afrx_running()) {
+        /* Drain all queued 8 kHz discriminator chunks (up to 8 x 32 ms) */
+        int16_t buf[256];
+        uint32_t tmo = 35u;
+        for (int pass = 0; pass < 8; ++pass) {
+            size_t n = hrc7000_dm32_afrx_read(buf, 256u, tmo);
+            if (n == 0u)
+                break;
+            tmo = 0u;
+            dstar_gmsk_rx_feed(&impl->gmskRx, buf, n);
+            if (n < 256u)
+                break;
         }
     } else {
         sleepFor(0, 20);
@@ -547,55 +333,37 @@ void OpMode_DSTAR::txState(rtxStatus_t *const status)
 
     if (startTx) {
         startTx = false;
-        dstar_ambe_reset(&impl->codec);
-        dsp_resetState(micDcBlock);
-        impl->hpfPrevX = 0;
-        impl->hpfPrevY = 0;
-        impl->agcGainQ8 = 512u; /* start at 2.0x nominal gain */
 
-        /* Build D-Star radio header from OpenRTX settings.
-         * Reflector/gateway commands (REF/XRF/DCS/XLX...L, U, I, E) require
-         * DSTAR_FLAG_REPEATER (0x40) and column-8 aligned RPT1/RPT2 (<CALL> B/C
-         * and <CALL> G) so MMDVMHost / ircDDBGateway / WPSD process them. */
+        /* Assemble JARL D-STAR header with strict column-8 RPT1/RPT2 formatting */
         dstar_header_t hdr;
         memset(&hdr, 0, sizeof(hdr));
         bool userRouted = (state.settings.dstar_rpt1[0] != '\0')
                        || (state.settings.dstar_rpt2[0] != '\0');
-        bool gwCmd = isDstarGatewayCommand(state.settings.dstar_urcall);
+        bool gwCmd = dstar_is_gateway_cmd(state.settings.dstar_urcall);
         bool routed = userRouted || gwCmd;
         hdr.flags[0] = routed ? DSTAR_FLAG_REPEATER : 0x00u;
         if (routed) {
             char bandMod = (status->txFrequency >= 280000000u) ? 'B' : 'C';
-            formatDstarRepeater(hdr.rpt1, state.settings.dstar_rpt1,
-                                state.settings.callsign, bandMod);
-            formatDstarRepeater(hdr.rpt2, state.settings.dstar_rpt2,
-                                state.settings.callsign, 'G');
+            dstar_format_repeater(hdr.rpt1, state.settings.dstar_rpt1,
+                                  state.settings.callsign, bandMod);
+            dstar_format_repeater(hdr.rpt2, state.settings.dstar_rpt2,
+                                  state.settings.callsign, 'G');
         } else {
-            padField(hdr.rpt2, 8u, "", "DIRECT  ");
-            padField(hdr.rpt1, 8u, "", "DIRECT  ");
+            dstar_pad_field(hdr.rpt2, 8u, "", "DIRECT  ");
+            dstar_pad_field(hdr.rpt1, 8u, "", "DIRECT  ");
         }
-        padField(hdr.ur, 8u, state.settings.dstar_urcall, "CQCQCQ  ");
-        padField(hdr.my, 8u, state.settings.callsign, "N0CALL  ");
-        padField(hdr.suffix, 4u, state.settings.dstar_suffix, "DM32");
+        dstar_pad_field(hdr.ur,  8u, state.settings.dstar_urcall, "CQCQCQ  ");
+        dstar_pad_field(hdr.my1, 8u, state.settings.callsign,     "N0CALL  ");
+        dstar_pad_field(hdr.my2, 4u, state.settings.dstar_suffix, "DM32");
 
-        dstar_header_pack(&hdr, impl->txSlowHeader);
-        memset(&impl->txData, 0, sizeof(impl->txData));
-        size_t msgLen = strnlen(state.settings.dstar_msg, DSTAR_MESSAGE_CHARS);
-        memcpy(impl->txData.message, state.settings.dstar_msg, msgLen);
-        impl->txData.message[msgLen] = '\0';
-        impl->txSeq = 0;
-        impl->txCycle = 0;
+        dstar_slow_tx_init(&impl->slowTx, &hdr, state.settings.dstar_msg);
 
         txAudioPath = audioPath_request(SOURCE_MIC, SINK_MCU, PRIO_TX);
-        if (audioPath_getStatus(txAudioPath) == PATH_OPEN) {
-            txStream = audioStream_start(
-                txAudioPath, impl->txBuf, DSTAR_DMA_SAMPLES, 8000u,
-                static_cast<uint8_t>(STREAM_INPUT) | static_cast<uint8_t>(BUF_CIRC_DOUBLE));
-        }
+        if (audioPath_getStatus(txAudioPath) == PATH_OPEN)
+            dstar_worker_startTx(txAudioPath, status->dstarAgc, dstarBenchToneHz);
 
         radio_enableTx();
         if (radio_getStatus() != TX) {
-            /* TX refused (out-of-band / unlocked / txDisable): abort cleanly */
             stopTxAudio();
             radio_disableRtx();
             startRx = true;
@@ -605,95 +373,56 @@ void OpMode_DSTAR::txState(rtxStatus_t *const status)
         }
 
 #ifdef PLATFORM_DM32UV
-        /* Bit-sync settling preamble (120 ms = 576 bits of alternating 1/0)
-         * helps both simplex HTs and MMDVM hotspots lock cleanly onto the header. */
-        uint8_t settle[72];
+        /* Clean bit-sync settling preamble (100 ms = 480 bits of 0x55) +
+         * open burst (128 bits 0x55 + 15-bit 0x7650 + 660-bit header). */
+        uint8_t settle[60];
         memset(settle, 0x55u, sizeof(settle));
-        pushPackedBitsLsb(settle, 576u);
-        uint8_t openBytes[DSTAR_OPEN_BYTES];
-        dstar_open_bits(&hdr, openBytes);
-        pushPackedBitsLsb(openBytes, DSTAR_OPEN_BITS);
+        pushPackedBitsLsb(settle, sizeof(settle) * 8u);
+
+        uint8_t openBurst[DSTAR_OPEN_BYTES];
+        dstar_build_open_burst(&hdr, openBurst);
+        pushPackedBitsLsb(openBurst, DSTAR_OPEN_BITS);
 #endif
+        impl->nextTxFrameMs = getTick();
     }
 
+    /* Pull 9-byte encoded voice frame from decoupled worker thread (non-blocking) */
     uint8_t voiceWire[DSTAR_VOICE_BYTES];
-    if (txStream >= 0) {
-        dataBlock_t mic = inputStream_getData(txStream);
-        if ((mic.data != nullptr) && (mic.len >= DSTAR_PCM_SAMPLES)) {
-            int16_t pcm[DSTAR_PCM_SAMPLES];
-            if (status->dstarAgc) {
-                /* 1) DC block + 236 Hz voice HPF (strips breath/wind rumble
-                 *    that confuses the MBE 512-pt FFT pitch estimator) */
-                int32_t raw[DSTAR_PCM_SAMPLES];
-                int32_t peak = 0;
-                for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
-                    int32_t x = dsp_dcBlockFilter(&micDcBlock, mic.data[i]);
-                    int32_t y = ((impl->hpfPrevY + x - impl->hpfPrevX) * 27) >> 5;
-                    impl->hpfPrevX = x;
-                    impl->hpfPrevY = y;
-                    raw[i] = y;
-                    int32_t a = (y < 0) ? -y : y;
-                    if (a > peak) peak = a;
-                }
-                /* 2) Fixed-point Q8 AGC (1.0x .. 3.5x): target scaled peak ~18000,
-                 *    fast attack on loud voice, gentle release on speech, hold on silence */
-                int32_t outPeak = (peak * (int32_t)impl->agcGainQ8) >> 8;
-                if (outPeak > 22000) {
-                    uint16_t target = (peak > 0)
-                        ? static_cast<uint16_t>((18000u * 256u) / (uint32_t)peak)
-                        : 256u;
-                    if (target < 256u) target = 256u;
-                    impl->agcGainQ8 = static_cast<uint16_t>((impl->agcGainQ8 + target) >> 1);
-                } else if ((peak > 450) && (outPeak < 14000)) {
-                    uint16_t next = static_cast<uint16_t>(impl->agcGainQ8 + 20u);
-                    if (next > 896u) next = 896u; /* max 3.5x */
-                    impl->agcGainQ8 = next;
-                }
-                /* 3) Apply gain + soft-knee limiter (no hard clipping harmonics) */
-                for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
-                    int32_t s = (raw[i] * (int32_t)impl->agcGainQ8) >> 8;
-                    pcm[i] = Impl::softLimit16(s);
-                }
-            } else {
-                for (size_t i = 0; i < DSTAR_PCM_SAMPLES; ++i) {
-                    int32_t s = dsp_dcBlockFilter(&micDcBlock, mic.data[i]) * 2;
-                    if (s > 32767) s = 32767;
-                    else if (s < -32768) s = -32768;
-                    pcm[i] = static_cast<int16_t>(s);
-                }
+    if (!dstar_worker_popTxVoice(voiceWire)) {
+        /* Wait briefly (up to 20 ms) for next mic frame while yielding CPU to UI */
+        long long now = getTick();
+        if (now < impl->nextTxFrameMs) {
+            sleepFor(0, 5);
+            if (!dstar_worker_popTxVoice(voiceWire)) {
+                if (getTick() < impl->nextTxFrameMs)
+                    return;
+                memcpy(voiceWire, dstar_silence_frame, DSTAR_VOICE_BYTES);
             }
-            uint8_t ambeBits[DSTAR_AMBE_BITS];
-            dstar_ambe_encode(&impl->codec, pcm, ambeBits);
-            dstar_ambe_wire_encode(ambeBits, voiceWire);
         } else {
-            memcpy(voiceWire, dstarSilenceFrame, sizeof(voiceWire));
-            sleepFor(0, 20);
+            memcpy(voiceWire, dstar_silence_frame, DSTAR_VOICE_BYTES);
         }
-    } else {
-        memcpy(voiceWire, dstarSilenceFrame, sizeof(voiceWire));
-        sleepFor(0, 20);
     }
+    impl->nextTxFrameMs = getTick() + 20;
 
-    uint8_t slow[DSTAR_SLOW_DATA_BYTES];
+    uint8_t slow[DSTAR_SLOW_BYTES];
+    uint8_t seq = 0u;
     uint8_t dvFrame[DSTAR_FRAME_BYTES];
-    dstar_slow_tx(impl->txSlowHeader, &impl->txData, impl->txSeq, impl->txCycle,
-                  slow);
-    dstar_frame_encode(dvFrame, voiceWire, slow, impl->txSeq);
-    if (++impl->txSeq >= DSTAR_SUPERFRAME_FRAMES) {
-        impl->txSeq = 0;
-        impl->txCycle++;
-    }
+    dstar_slow_tx_next(&impl->slowTx, slow, &seq);
+    dstar_dv_frame_encode(dvFrame, voiceWire, slow, seq);
 
 #ifdef PLATFORM_DM32UV
     pushPackedBitsLsb(dvFrame, DSTAR_FRAME_BITS);
+#else
+    sleepFor(0, 20);
 #endif
 
-    if ((platform_getPttStatus() == false) || (status->txDisable != 0)
+    if (!platform_getPttStatus() || (status->txDisable != 0)
         || (state.devStatus != RUNNING)) {
 #ifdef PLATFORM_DM32UV
-        pushPackedBitsLsb(dstar_end, DSTAR_END_BITS);
+        pushPackedBitsLsb(dstar_eot_pattern, DSTAR_EOT_BITS);
         hrc7000_dm32_gmsk_stop();
 #endif
+        dstarBenchToneHz = 0u;
         stopTxAudio();
         radio_disableRtx();
         startRx = true;

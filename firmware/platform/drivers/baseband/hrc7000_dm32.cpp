@@ -59,7 +59,7 @@ using namespace miosix;
 #define FM_TONE4_DEFAULT 0x0BD10D10u
 
 #define AFRX_HALF 256u
-#define AFRX_RING 1024u /* 4 halves = 128 ms */
+#define AFRX_RING 4096u /* 16 halves = 512 ms anti-drop ring for D-Star/M17/APRS */
 
 #define FMTX_HALF 256u
 #define FMTX_SYM_Q_SIZE 1024u /* power of two, ~213 ms of symbols */
@@ -78,6 +78,7 @@ static int16_t afrxRing[AFRX_RING];
 static volatile uint32_t afrxHead = 0;
 static volatile uint32_t afrxTail = 0;
 static volatile bool afrxActive = false;
+static volatile uint32_t afrxDrops = 0;
 static Thread *volatile afrxWaiting = nullptr;
 
 /* --- Unified FM-RAM TX state (D-Star GMSK / M17 4FSK RRC / APRS PCM) --- */
@@ -114,16 +115,8 @@ static struct {
     Thread *volatile waiting;
 } fmtx;
 
-/* Polyphase Gaussian pulses for D-Star GMSK (DM32-nxdn-p25):
+/* Polyphase Gaussian BT=0.5 pulse for D-Star GMSK:
  * 3/5 symbol advance per 8 kHz sample (4800 sym/s). */
-static const int16_t gmsk_pulse_bt45[5][8] = {
-    { 0, 0, 460, 5012, 9358, 1373, 17, 0 },
-    { 0, 3, 831, 7277, 7277, 831, 3, 0 },
-    { 0, 17, 1373, 9358, 5012, 460, 0, 0 },
-    { 0, 72, 2160, 10482, 3295, 212, 0, 0 },
-    { 0, 212, 3295, 10482, 2160, 72, 0, 0 },
-};
-
 static const int16_t gmsk_pulse_bt50[5][8] = {
     { 0, 1, 8191, 8191, 1, 0, 0, 0 },
     { 0, 21, 12673, 3690, 0, 0, 0, 0 },
@@ -236,7 +229,7 @@ static void fmtxFillHalfIsr(uint8_t half)
     const int16_t (*pulse)[8] =
         (fmtx.mode == FMTX_MODE_M17)
             ? m17_rrc_pulse
-            : (fmtx.rfB ? gmsk_pulse_bt50 : gmsk_pulse_bt45);
+            : gmsk_pulse_bt50; /* Exact JARL BT=0.5 for both RF-A and RF-B */
 
     for (unsigned i = 0; i < FMTX_HALF; i++) {
         unsigned phase = fmtx.phase;
@@ -286,6 +279,8 @@ static void modemSysIsr(void *)
                 afrxWaiting = nullptr;
                 if (w != nullptr)
                     w->IRQwakeup();
+            } else {
+                afrxDrops = afrxDrops + 1u;
             }
         }
     }
@@ -622,6 +617,11 @@ void hrc7000_dm32_afrx_stop(void)
 bool hrc7000_dm32_afrx_running(void)
 {
     return afrxActive;
+}
+
+uint32_t hrc7000_dm32_afrx_drops(void)
+{
+    return afrxDrops;
 }
 
 size_t hrc7000_dm32_afrx_read(int16_t *dst, size_t max_samples,

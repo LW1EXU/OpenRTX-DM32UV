@@ -39,6 +39,9 @@ enum uiScreen
     MENU_GPS,
     MENU_APRS,
     MENU_APRS_DETAIL,
+    MENU_SAT_LIST,
+    MENU_SAT_TRACK,
+    SETTINGS_SAT,
     MENU_SETTINGS,
     MENU_BACKUP_RESTORE,
     MENU_BACKUP,
@@ -79,6 +82,7 @@ enum menuItems
     M_GPS,
 #endif
     M_APRS,
+    M_SATELLITES,
     M_SETTINGS,
     M_INFO,
     M_ABOUT

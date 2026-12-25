@@ -13,7 +13,7 @@
  * Threads' stack sizes
  */
 #if defined(PLATFORM_HD2) || defined(PLATFORM_DM32UV)
-#define UI_THREAD_STKSIZE     3072
+#define UI_THREAD_STKSIZE     4096
 // M17 / D-Star run DSP/FEC and nested IRQs on the rtx thread
 #define RTX_THREAD_STKSIZE    8192
 #else

@@ -83,12 +83,12 @@ bool platform_pwrButtonStatus()
     return gpio_readPin(PWR_SW) == 0; /* 1 = knob turned off (RF 6.5) */
 }
 
-/* --- Banco APRS: órdenes de texto por el cable de programación ---
- * Los bytes que ya se leen y descartan en platform_getPttStatus() se juntan en
- * una línea; al llegar '\n' queda una orden lista para rtx (sin hilos nuevos). */
-static char benchLine[64];
+/* --- Consola serie por cable de programación (APRS banco + Satélites TLE/RTC) ---
+ * Los bytes leídos en platform_getPttStatus() se arman en líneas de hasta 191 B;
+ * al llegar '\n' queda una orden lista para rtx (sin hilos nuevos). */
+static char benchLine[192];
 static uint8_t benchLen = 0u;
-static char benchCmd[64];
+static char benchCmd[192];
 static volatile bool benchReady = false;
 
 static inline uint32_t benchIrqOff(void)
