@@ -286,6 +286,44 @@ static void runBench(const char *cmd)
 #endif
         return;
     }
+#ifdef CONFIG_DSTAR
+    /* MIC ON [enc=0|1]  arm: the next D-STAR transmission records the microphone
+     * MIC GET           dump it (hex, 32 samples a line) and free the memory
+     * MIC OFF           forget it. Used by tests/dstar/grabar-mic.py */
+    if (strncmp(cmd, "MIC ", 4) == 0) {
+        if (strncmp(cmd + 4, "ON", 2) == 0) {
+            bool ok = dstar_worker_micRecArm(benchParam(cmd, "enc", 1u) != 0u);
+            dm32_dbg_puts(ok ? "\nBANCO MIC LISTO\n" : "\nBANCO MIC ERR\n");
+        } else if (strncmp(cmd + 4, "GET", 3) == 0) {
+            size_t n = 0u;
+            const int16_t *rec = dstar_worker_micRecData(&n);
+            snprintf(reply, sizeof(reply), "\nBANCO MIC n=%lu\n", (unsigned long)n);
+            dm32_dbg_puts(reply);
+            uint32_t sum = 0u;
+            static const char hex[] = "0123456789abcdef";
+            for (size_t i = 0u; i < n; i += 32u) {
+                size_t w = 0u;
+                for (size_t k = i; (k < n) && (k < i + 32u); ++k) {
+                    uint16_t x = static_cast<uint16_t>(rec[k]);
+                    sum += x;
+                    for (int b = 12; b >= 0; b -= 4)
+                        reply[w++] = hex[(x >> b) & 15u];
+                }
+                reply[w++] = '\n';
+                reply[w] = '\0';
+                dm32_dbg_puts(reply);
+            }
+            snprintf(reply, sizeof(reply), "BANCO MIC FIN suma=%lu\n", (unsigned long)sum);
+            dm32_dbg_puts(reply);
+            if (n > 0u)
+                dstar_worker_micRecFree();
+        } else {
+            dstar_worker_micRecFree();
+            dm32_dbg_puts("\nBANCO MIC OFF\n");
+        }
+        return;
+    }
+#endif
     if (strncmp(cmd, "TIME ", 5) == 0) {
         /* TIME YYYY-MM-DD HH:MM:SS (UTC) -> syncs internal RTC */
         int yr = 0, mo = 0, dy = 0, hh = 0, mm = 0, ss = 0;

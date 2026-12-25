@@ -28,6 +28,22 @@ typedef struct {
     int16_t  logAmp[DSTAR_MAX_HARM]; /* Q11 log2 amplitude */
 } dstar_mbe_params_t;
 
+/* Encoder analysis geometry, in 8 kHz samples */
+#define ENC_CENTRE     120    /* analysis centre, before the end of the newest frame */
+#define ENC_X_HIST     60     /* ENC_CENTRE + half window - one frame */
+#define ENC_LAG_MIN    10     /* half the pitch period */
+#define ENC_LAG_MAX    64
+#define ENC_CORR_HALF  55     /* correlation over twice this, every other sample */
+#define ENC_LP_LEN     (ENC_CENTRE - 7 + 2 * ENC_CORR_HALF + ENC_LAG_MAX + 1)
+#define DSTAR_PITCH_CANDS 7
+
+typedef struct {
+    uint8_t  n;
+    uint16_t period[DSTAR_PITCH_CANDS]; /* 1/64 sample */
+    int32_t  cost[DSTAR_PITCH_CANDS];   /* Q15 */
+    int32_t  corr[DSTAR_PITCH_CANDS];   /* Q15 */
+} dstar_pitch_cand_t;
+
 typedef struct {
     /* Quantizer / dequantizer prediction history */
     int16_t  encLogm[DSTAR_MAX_HARM];
@@ -39,12 +55,14 @@ typedef struct {
     int16_t  decGamma;
 
     /* Encoder analysis history */
-    int16_t  inHist[96];     /* overlap samples for 256-pt Hamming window */
-    int16_t  lpHist[168];    /* 2x decimated 4 kHz LPF history for pitch */
-    int16_t  lpBuf[15];      /* 8 kHz anti-alias FIR delay line */
+    int16_t  inHist[ENC_X_HIST];  /* DC-free input before the current frame */
+    int16_t  lpHist[ENC_LP_LEN];  /* low-passed input for the pitch search */
+    dstar_pitch_cand_t encCand;   /* previous frame's pitch candidates */
     uint16_t prevPeriod4;
     uint8_t  prevVoicingMask;
     uint8_t  silRun;
+    uint8_t  encStarted;
+    int32_t  peakLevel;           /* log2 power of the call's loudest frames, Q11 */
     int32_t  dcX;
     int32_t  dcY;
 

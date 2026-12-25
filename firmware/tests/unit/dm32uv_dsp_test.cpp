@@ -654,7 +654,7 @@ TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 
     /* 5) AMBE-2400 vocoder calibration & voicing regression (v0.4.4):
      *    - Steady 125 Hz harmonic vowel must lock pitch, voice >= 6/8 bands
      *      without 25 Hz chatter, stay below b[2]=62 saturation ceiling, and
-     *      preserve ~0 dB unity RMS across encode->decode.
+     *      come back ~3 dB louder across encode->decode.
      *    - Unvoiced fricative ('sss') must stay all-unvoiced (b[1]==0) without
      *      saturating b[2].
      *    - Brief 40 ms pause must not emit hard silence (b[0]=124) reset, while
@@ -723,8 +723,9 @@ TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 
         REQUIRE(maxB2 <= 59u);
         REQUIRE(static_cast<unsigned>(maxB2 - minB2) <= 4u);
         double ratio = std::sqrt(steadyOutSq / steadyInSq);
-        REQUIRE(ratio >= 0.70);
-        REQUIRE(ratio <= 1.35);
+        /* The encoder sends +3 dB on purpose (ENC_LEVEL_Q11) */
+        REQUIRE(ratio >= 1.0);
+        REQUIRE(ratio <= 1.8);
 
         /* Silence hangover: 2 silent frames (40 ms) stay active; 8 silent frames (160 ms) emit b0=124 */
         int16_t zeroPcm[DSTAR_PCM_FRAME] = { 0 };

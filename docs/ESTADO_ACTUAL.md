@@ -4,6 +4,7 @@
 **Versión actual en `main` y flasheada en el handy:** **`v0.4.4`** (`openrtx-dm32uv-v0.4.4.bin`, `365 608 B`, `SHA-256: 321b15f8d4c59a2b...`, `90/90` sectores verificados en 27 s; pendiente la medición en banco con el ID-51a).  
 **Versión de referencia:** `v0.4.4`. LW1EXU usó las v0.3.2 a v0.4.4 en su radio y anduvieron (2026-12-25, sin detalle por función).  
 **Repositorio:** reorganizado el 2026-12-25 (guías nuevas, historial aparte, autoría unificada). El código del firmware no cambió.  
+**En prueba, sin instalar:** codificador de voz D-Star nuevo (ver PASO #026). Falta medirlo en el radio.  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
 ---
@@ -31,7 +32,7 @@
 | Estabilidad RTOS, `rxSleeping` y apagado con perilla | **OK (`v0.4.0`)** | `wakeFdIfSleeping()`, `dstarOk`/`lsfOk` limpios al cambiar de modo, apagado *lock-free*. |
 | FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
 | TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, beeps FIFO 16 muestras. |
-| D-Star RX / TX (*clean-room* GPLv3) | **Flasheado (`v0.4.4`, falta banco ID-51a)** | RF verificado 0.0% BER (ID-51a + WPSD, 1431/1431 RX limpias, `maxUs = 4.0 ms`). En `v0.4.4`: calibración 0 dB `logAmp`, voicing MBE armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC RMS. |
+| D-Star RX / TX (*clean-room* GPLv3) | **Flasheado (`v0.4.4`, falta banco ID-51a)** | RF verificado 0.0% BER (ID-51a + WPSD, 1431/1431 RX limpias, `maxUs = 4.0 ms`). En `v0.4.4`: calibración 0 dB `logAmp`, voicing MBE armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC RMS. **Sin publicar:** codificador nuevo (PESQ 2,95 contra 2,16 en la PC), 369 792 B, stack del worker 12 288 B, máximo estimado 7,5 ms por cuadro de 20 ms. |
 | Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Flasheado (`v0.4.3`)** | Enclavamiento GPS anti-jitter + refresco automático de GPS/pases cada **25 min** (y manual con `*`), apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
 | APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |

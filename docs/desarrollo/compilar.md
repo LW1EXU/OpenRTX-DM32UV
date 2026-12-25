@@ -29,6 +29,20 @@ Para abrir la interfaz en la PC: `bash tools/emulador.sh dm32uv`.
 Después sigue la [lista de chequeo en el radio](../../tests/hardware/checklist.md). El binario recién compilado se instala
 con `bash tools/instalar-dm32uv.sh`, sin indicar archivo.
 
+## Banco de audio D-Star
+
+Después de tocar algo de `firmware/openrtx/src/protocols/DSTAR/`:
+
+```bash
+python3 tests/dstar/banco.py --contra v0.4.4
+```
+
+Mide en la PC la voz que sale del codificador y la compara con otra versión. Falla si la calidad bajó. La primera vez baja
+voces y herramientas de comparación a `~/.cache/banco-dstar`. No cubre los chips de radio ni el parlante.
+
+`tests/dstar/grabar-mic.py` graba por el cable lo que entrega el micrófono del radio. **Transmite de verdad**: usarlo con
+potencia mínima y en una frecuencia libre.
+
 ## Seguridad
 
 1. Nunca escribir la memoria de programa por debajo de `0xC000` (arranque de Baofeng).

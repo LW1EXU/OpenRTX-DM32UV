@@ -8,6 +8,7 @@
  * stream-first shutdown to eliminate rtx_thread CPU starvation).
  */
 #include "dstar_codec_worker.h"
+#include "dstar_fec.h"
 #include "dstar_vocoder.h"
 #include "core/audio_stream.h"
 #include "core/dsp.h"
@@ -19,7 +20,7 @@
 
 #define DSTAR_Q_SIZE     16u
 #define DSTAR_DMA_SAMPS  (DSTAR_PCM_FRAME * 2u)
-#define DSTAR_WORKER_STK 10240u
+#define DSTAR_WORKER_STK 12288u
 
 typedef enum {
     WORKER_IDLE = 0,
@@ -52,6 +53,13 @@ static volatile uint32_t stFrames  = 0u;
 static volatile uint32_t stFecFail = 0u;
 static volatile uint32_t stErrBits = 0u;
 static volatile uint32_t stMaxUs   = 0u;
+
+/* Bench microphone recorder: written by the TX worker only while it runs,
+ * by the caller (rtx_thread) only while no worker is running */
+static int16_t *micRec        = nullptr;
+static size_t   micRecLen     = 0u;
+static bool     micRecArmed   = false;
+static bool     micRecEncode  = true;
 
 static inline int16_t softLimit16(int32_t s)
 {
@@ -196,7 +204,9 @@ static void *txWorkerFunc(void *)
     int32_t hpfPrevX = 0;
     int32_t hpfPrevY = 0;
     uint16_t agcGainQ8 = 512u;
+    int32_t agcPrevQ8 = 512;
     uint32_t tonePhase = 0u;
+    uint32_t micFrames = 0u;
 
     while (!earlyStop && !workerStop) {
         if (audioPath_getStatus(workerPath) != PATH_OPEN)
@@ -205,6 +215,19 @@ static void *txWorkerFunc(void *)
         dataBlock_t mic = inputStream_getData(sid);
         if (mic.data == nullptr || mic.len < DSTAR_PCM_FRAME)
             break;
+
+        /* The microphone carries a DC offset (~2500 counts) and its ADC still
+         * settles for the first ~150 ms: start the filter on the first sample
+         * and keep that transient away from the AGC. */
+        if (micFrames == 0u)
+            dcBlk.prevIn = static_cast<int32_t>(mic.data[0]) << 15;
+        if (micRecArmed && (micRecLen + DSTAR_PCM_FRAME <= DSTAR_MIC_REC_SAMPS)) {
+            memcpy(micRec + micRecLen, mic.data, DSTAR_PCM_FRAME * sizeof(int16_t));
+            micRecLen += DSTAR_PCM_FRAME;
+        }
+        const bool settling = (micFrames < 8u);
+        if (settling)
+            micFrames++;
 
         int16_t pcm[DSTAR_PCM_FRAME];
         if (workerToneHz != 0u) {
@@ -239,12 +262,12 @@ static void *txWorkerFunc(void *)
                     rms = t;
                 bit >>= 1;
             }
-            /* Target AMBE-2400 sweet spot: output RMS ~3400 (b[2] ~48..57, loud
-             * and clear on ID-51a with headroom before b[2]=62 ceiling), plus
-             * peak guard <= 15000. */
+            /* Target: speech RMS ~3400, plus a peak guard <= 15000 */
             int32_t outRms  = (static_cast<int32_t>(rms) * static_cast<int32_t>(agcGainQ8)) >> 8;
             int32_t outPeak = (peak * static_cast<int32_t>(agcGainQ8)) >> 8;
-            if ((outRms > 4200) || (outPeak > 16000)) {
+            if (settling) {
+                /* hold the gain */
+            } else if ((outRms > 4200) || (outPeak > 16000)) {
                 uint32_t tgtRms = (rms > 0u) ? ((3400u * 256u) / rms) : 896u;
                 uint32_t tgtPk  = (peak > 0) ? ((13500u * 256u) / static_cast<uint32_t>(peak)) : 896u;
                 uint32_t tgt = (tgtRms < tgtPk) ? tgtRms : tgtPk;
@@ -256,10 +279,14 @@ static void *txWorkerFunc(void *)
                 if (nxt > 896u) nxt = 896u;
                 agcGainQ8 = nxt;
             }
+            /* Glide to the new gain: a step every 20 ms is heard as roughness */
+            const int32_t glide = static_cast<int32_t>(agcGainQ8) - agcPrevQ8;
             for (size_t i = 0; i < DSTAR_PCM_FRAME; ++i) {
-                int32_t s = (raw[i] * static_cast<int32_t>(agcGainQ8)) >> 8;
-                pcm[i] = softLimit16(s);
+                int32_t g = agcPrevQ8 + (glide * static_cast<int32_t>(i))
+                                            / static_cast<int32_t>(DSTAR_PCM_FRAME);
+                pcm[i] = softLimit16((raw[i] * g) >> 8);
             }
+            agcPrevQ8 = static_cast<int32_t>(agcGainQ8);
         } else {
             for (size_t i = 0; i < DSTAR_PCM_FRAME; ++i) {
                 int32_t s = dsp_dcBlockFilter(&dcBlk, mic.data[i]) * 2;
@@ -270,8 +297,12 @@ static void *txWorkerFunc(void *)
         long long t0 = getTick();
         uint8_t ambeBits[DSTAR_AMBE_BITS];
         uint8_t voiceWire[DSTAR_VOICE_BYTES];
-        dstar_vocoder_encode(vocoder, pcm, ambeBits);
-        dstar_fec_encode(ambeBits, voiceWire);
+        if (micRecArmed && !micRecEncode) {
+            memcpy(voiceWire, dstar_silence_frame, DSTAR_VOICE_BYTES);
+        } else {
+            dstar_vocoder_encode(vocoder, pcm, ambeBits);
+            dstar_fec_encode(ambeBits, voiceWire);
+        }
         uint32_t dtUs = static_cast<uint32_t>((getTick() - t0) * 1000LL);
         if (dtUs > stMaxUs)
             stMaxUs = dtUs;
@@ -371,6 +402,40 @@ extern "C" void dstar_worker_stop(void)
         audioStream_terminate(sid);
     if (join)
         pthread_join(th, nullptr);
+    if (micRecLen > 0u)
+        micRecArmed = false; /* one transmission per recording */
+}
+
+extern "C" bool dstar_worker_micRecArm(bool encode)
+{
+    if (workerJoinable)
+        return false;
+    if (micRec == nullptr)
+        micRec = static_cast<int16_t *>(malloc(DSTAR_MIC_REC_SAMPS * sizeof(int16_t)));
+    if (micRec == nullptr)
+        return false;
+    micRecLen    = 0u;
+    micRecEncode = encode;
+    micRecArmed  = true;
+    return true;
+}
+
+extern "C" const int16_t *dstar_worker_micRecData(size_t *samples)
+{
+    bool ready = !workerJoinable && (micRec != nullptr) && (micRecLen > 0u);
+    if (samples != nullptr)
+        *samples = ready ? micRecLen : 0u;
+    return ready ? micRec : nullptr;
+}
+
+extern "C" void dstar_worker_micRecFree(void)
+{
+    if (workerJoinable)
+        return;
+    free(micRec);
+    micRec      = nullptr;
+    micRecLen   = 0u;
+    micRecArmed = false;
 }
 
 extern "C" bool dstar_worker_pushRxVoice(const uint8_t voice[DSTAR_VOICE_BYTES])
