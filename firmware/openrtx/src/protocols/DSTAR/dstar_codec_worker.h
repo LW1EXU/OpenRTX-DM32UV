@@ -11,6 +11,7 @@
 #define DSTAR_CODEC_WORKER_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "core/audio_path.h"
 #include "dstar_fec.h"
@@ -38,6 +39,17 @@ bool dstar_worker_popTxVoice(uint8_t voice[DSTAR_VOICE_BYTES]);
 void dstar_worker_getStats(uint32_t *frames, uint32_t *fecFail,
                            uint32_t *errBits, uint32_t *maxUs);
 void dstar_worker_resetStats(void);
+
+/* Bench microphone recorder. Once armed, the next D-STAR transmission stores
+ * its raw microphone samples (first DSTAR_MIC_REC_SAMPS). With encode = false
+ * that transmission sends silence frames and the encoder never runs, to tell
+ * apart the noise its flash accesses add to the microphone.
+ * Returns false if there is no memory or a transmission is running. */
+#define DSTAR_MIC_REC_SAMPS 20000u /* 2.5 s */
+bool dstar_worker_micRecArm(bool encode);
+/* Samples recorded so far; NULL and 0 if none, or while transmitting. */
+const int16_t *dstar_worker_micRecData(size_t *samples);
+void dstar_worker_micRecFree(void);
 
 #ifdef __cplusplus
 }

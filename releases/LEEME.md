@@ -2,6 +2,7 @@
 
 | Versión | Fecha | Qué trae | Uso |
 |---|---|---|---|
+| [v0.4.5-alpha.1](v0.4.5-alpha.1/NOTAS.md) | 2026-12-25 | Codificador de voz D-Star nuevo | De prueba, sin instalar todavía |
 | [v0.4.4](v0.4.4/NOTAS.md) | 2026-12-25 | Mejor audio al transmitir en D-Star | **Recomendada** |
 | [v0.4.3](v0.4.3/NOTAS.md) | 2026-12-25 | Satélites: el GPS ya no obliga a recalcular | Anterior |
 | [v0.4.2](v0.4.2/NOTAS.md) | 2026-12-25 | Satélites: menú instantáneo | Anterior |

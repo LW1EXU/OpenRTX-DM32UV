@@ -211,3 +211,19 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** README.md, LICENSE, AGENTS.md, CHANGELOG.md, docs/, tools/, releases/, respaldo-radio/LEEME.md
 - **Verificación:** Respaldo, revisión, escritura y vuelta al original contra un radio simulado; respaldar.py sin probar en el equipo real
 - **Siguiente paso:** Unir el PR 1 y probar tools/respaldar.py en un DM-32UV real
+
+## PASO #026 | 2026-12-25 22:47:39 +0000 | v0.4.4+ | CODE — D-Star TX: codificador de voz nuevo y banco de audio en la PC
+
+- **Contexto:** `repo:claude/project-thread-qd68ez@bd25bb7 (11 modificados)` | Binario: `369792 B (sha256:6bf6ed0e1172)`
+- **Detalle:** Causa: el codificador de la v0.4.4 estimaba las amplitudes sin ajustarlas al tono y a las bandas sonoras de la misma ventana, cuantizaba sin ponderar y metía cuadros de silencio en las pausas, que cortan palabras. Ahora ajusta los armónicos por mínimos cuadrados junto con el tono y la sonoridad, elige PRBA24/58 con búsqueda ponderada y solo manda silencio con entrada digital muerta. El filtro de continua arranca en la primera muestra y el AGC espera 8 cuadros. Nivel +3 dB a propósito (por eso cambió el rango en dm32uv_dsp_test). Comandos de banco MIC ON/GET/OFF. Código propio: de OpenDMR solo se usaron sus notas y mediciones contra su ejecutable.
+- **Archivos:** firmware/openrtx/src/protocols/DSTAR/, firmware/openrtx/src/rtx/rtx.cpp, firmware/tests/unit/dm32uv_dsp_test.cpp, tests/dstar/
+- **Verificación:** Banco: PESQ 2,95 (v0.4.4 2,16; OpenDMR 2,97). 14/14 pruebas unitarias. Sanitizers sin avisos. C-SKY compila. QEMU: arranque, teclas y modos pasan; ajustes pasa solo con los tiempos duplicados, porque la PC usada emula lento (sin este cambio falla igual). Costo en QEMU: 628 mil instrucciones por cuadro como máximo contra 242 mil; estimado 6 a 7,5 ms. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar en el radio, leer maxUs con DS, grabar el micrófono con y sin codificar y escuchar por aire en el IC-705
+
+## PASO #027 | 2026-12-25 23:56:09 +0000 | v0.4.4+ | CODE — D-Star TX: realce de agudos y sonoridad según un IC-705
+
+- **Contexto:** `repo:claude/project-thread-qd68ez@b2e7617 (4 modificados)` | Binario: `379600 B (sha256:5b6fb9c050d3)`
+- **Detalle:** Primera prueba por aire en el IC-705: mejor que la v0.4.4 pero tapado, robótico y algo entrecortado. Medido en el radio: micrófono bien, 8 ms como máximo por cuadro, 0 cuadros de silencio intercalados en 268. La misma voz codificada por el 705 (tramas bajadas del radio) llega con 10 a 18 dB más de agudos y 94 % de las vocales con todas las bandas sonoras, contra cerca de 50 %. Se agrega y[n] - 0,9 y[n-1] antes del AGC, se corre la escala del AGC y el umbral de sonoridad pasa de 0,42 a 0,62. Los avisos de chips quedan más lejos (1,87 bandas de 8 contra 1,31): se eligió la voz en vivo como referencia.
+- **Archivos:** dstar_codec_worker.cpp, dstar_vocoder.c, tests/dstar/banco.py
+- **Verificación:** Banco PASA: PESQ 2,98 (OpenDMR 2,97; v0.4.4 2,16). La grabación real del micrófono sale con balance y nivel parecidos a los del 705. SIN PROBAR por aire.
+- **Siguiente paso:** Instalar con permiso de LW1EXU y comparar en el IC-705

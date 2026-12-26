@@ -3,21 +3,27 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Clean-room fast fixed-point AMBE-2400 vocoder for OpenRTX DM-32UV.
+ * Clean-room fixed-point AMBE-2400 vocoder for OpenRTX DM-32UV.
  * Uses ISC-licensed standard AMBE-2400 codebook tables (dstar_ambe_tables.h)
  * for bit-exact interoperability with hardware AMBE-2000/2020/3000 radios.
  */
 #include "dstar_vocoder.h"
 #include "dstar_ambe_tables.h"
+#include "dstar_enc_tables.h"
 #include <limits.h>
 #include <string.h>
 
 #define Q11            2048
 #define VOICE_GAIN_Q11 5751   /* log2(7) in Q11 */
 #define PREDICT_Q15    21299  /* 0.65 in Q15 */
-#define FFT_N          256
-#define FFT_HALF       128
-#define WIN_LEN        200    /* 200-sample Hamming window centered in 256-pt FFT */
+
+/* Encoder analysis */
+#define ENC_FIT_BINS   128    /* pitch refinement looks at harmonics up to 2 kHz */
+#define ENC_KEEP24     24     /* codewords kept for the joint block-mean search */
+#define ENC_KEEP58     12
+#define ENC_VOICED_Q11   (-17932) /* log2(2 / sum(window)), amplitude in Q3 */
+#define ENC_UNVOICED_Q11 (-27193) /* log2(0.65 * 2 / sqrt(512 * sum(window^2))), width in Q12 */
+#define ENC_LEVEL_Q11  1024    /* +3 dB: level sent for the same microphone level */
 
 /* Standard AMBE-2400 bit packing map for fields b[0..8] across 49 payload bits */
 static const uint8_t ambe_pos[9][9] = {
@@ -34,7 +40,7 @@ static const uint8_t ambe_pos[9][9] = {
 static const uint8_t ambe_width[9] = { 7, 4, 6, 9, 7, 4, 4, 4, 3 };
 static const int16_t (*const hoc_tbl[4])[4] = { hoc0, hoc1, hoc2, hoc3 };
 
-/* Quarter-wave sine table (65 entries: 0..pi/2 in Q15) for fast trig & FFT */
+/* Quarter-wave sine table (65 entries: 0..pi/2 in Q15) for fast trig */
 static const int16_t sin_q15[65] = {
         0,   804,  1608,  2410,  3212,  4011,  4808,  5602,
      6393,  7179,  7962,  8739,  9512, 10278, 11039, 11793,
@@ -65,7 +71,7 @@ static const uint16_t log2_q11[33] = {
     2048
 };
 
-/* 15-tap 1.1 kHz LPF for pitch extraction (8 kHz -> 4 kHz decimation) */
+/* 15-tap 1.1 kHz LPF for pitch extraction */
 static const int16_t pitch_lpf[15] = {
     66, -83, -515, -803, 433, 3962, 8232, 10184, 8232, 3962, 433, -803, -515, -83, 66
 };
@@ -140,73 +146,6 @@ static int32_t fast_exp2_q11(int32_t x)
     return (shift >= 30) ? 0 : (m >> shift);
 }
 
-/* 128-point complex radix-2 DIT FFT (used for 256-point real FFT) */
-static void cfft128(int32_t *z)
-{
-    const int n = FFT_HALF;
-    for (int i = 1, j = 0; i < n; ++i) {
-        int bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j |= bit;
-        if (i < j) {
-            int32_t tr = z[2 * i], ti = z[2 * i + 1];
-            z[2 * i] = z[2 * j]; z[2 * i + 1] = z[2 * j + 1];
-            z[2 * j] = tr;       z[2 * j + 1] = ti;
-        }
-    }
-    for (int len = 2, step = 128; len <= n; len <<= 1, step >>= 1) {
-        int half = len >> 1;
-        for (int k = 0; k < half; ++k) {
-            int16_t wr = sin_idx256((uint32_t)(k * step + 64));
-            int16_t wi = (int16_t)(-sin_idx256((uint32_t)(k * step)));
-            for (int i = k; i < n; i += len) {
-                int32_t *a = z + 2 * i;
-                int32_t *b = z + 2 * (i + half);
-                int32_t tr = mul_q15(b[0], wr) - mul_q15(b[1], wi);
-                int32_t ti = mul_q15(b[0], wi) + mul_q15(b[1], wr);
-                b[0] = a[0] - tr;
-                b[1] = a[1] - ti;
-                a[0] += tr;
-                a[1] += ti;
-            }
-        }
-    }
-}
-
-/* 256-point real FFT -> magnitude squared power[0..127] (scaled >> 12) */
-static void rfft256_power(const int16_t x[FFT_N], uint32_t power[FFT_HALF])
-{
-    int32_t z[FFT_N];
-    for (int i = 0; i < FFT_HALF; ++i) {
-        z[2 * i]     = (int32_t)x[2 * i] >> 1;
-        z[2 * i + 1] = (int32_t)x[2 * i + 1] >> 1;
-    }
-    cfft128(z);
-
-    /* Unpack N=128 complex FFT into 128 positive-frequency real bins */
-    int32_t dc = z[0] + z[1];
-    power[0] = (uint32_t)(((int64_t)dc * dc) >> 12);
-
-    for (int k = 1; k < FFT_HALF; ++k) {
-        int nk = FFT_HALF - k;
-        int32_t xr1 = (z[2 * k] + z[2 * nk]) >> 1;
-        int32_t xi1 = (z[2 * k + 1] - z[2 * nk + 1]) >> 1;
-        int32_t xr2 = (z[2 * k + 1] + z[2 * nk + 1]) >> 1;
-        int32_t xi2 = (z[2 * nk] - z[2 * k]) >> 1;
-
-        /* Twiddle W_256^k = cos(2*pi*k/256) - j*sin(2*pi*k/256) */
-        int16_t wr = sin_idx256((uint32_t)(k + 64));
-        int16_t wi = (int16_t)(-sin_idx256((uint32_t)k));
-        int32_t tr = mul_q15(xr2, wr) - mul_q15(xi2, wi);
-        int32_t ti = mul_q15(xr2, wi) + mul_q15(xi2, wr);
-
-        int32_t re = xr1 + tr;
-        int32_t im = xi1 + ti;
-        int64_t p = ((int64_t)re * re + (int64_t)im * im) >> 12;
-        power[k] = (p > UINT32_MAX) ? UINT32_MAX : (uint32_t)p;
-    }
-}
-
 /* --- AMBE-2400 parameter packing / unpacking & DCT helpers --- */
 static void unpack_fields(const uint8_t bits[DSTAR_AMBE_BITS], uint16_t b[9])
 {
@@ -233,19 +172,6 @@ static inline unsigned harm_band(uint32_t w0Val, unsigned l)
 {
     unsigned idx = (unsigned)(((w0Val >> 12) * (l + 1u)) >> 16);
     return (idx < 8u) ? idx : 7u;
-}
-
-static void dct_forward(const int32_t *in, unsigned n, int32_t *out, unsigned count)
-{
-    uint32_t step = UINT32_C(0x40000000) / n;
-    for (unsigned k = 0; k < count; ++k) {
-        int32_t sum = 0;
-        uint32_t ph = step * k;
-        uint32_t dph = 2u * ph;
-        for (unsigned i = 0; i < n; ++i, ph += dph)
-            sum += mul_q15(in[i], cos_q32(ph));
-        out[k] = sum / (int32_t)n;
-    }
 }
 
 static int32_t dct_inverse(const int32_t *c, unsigned count, unsigned at, unsigned n)
@@ -293,6 +219,33 @@ static void prba_expand(const uint16_t b[9], int32_t out[8])
         out[i] = dct_inverse(g, 8u, i, 8u);
 }
 
+/* Spectral shape b[3..8] describe on top of the prediction, as the decoder
+ * builds it. Returns the sum of its values. */
+static int32_t rebuild_shape(const int16_t *prevLogm, uint8_t prevL, unsigned L,
+                             const uint16_t b[9], int32_t shape[DSTAR_MAX_HARM])
+{
+    int32_t low[8], coeff[6];
+    predict_logm(prevLogm, prevL, L, shape);
+    prba_expand(b, low);
+
+    int32_t avg = 0;
+    unsigned at = 0u;
+    for (unsigned blk = 0; blk < 4u; ++blk) {
+        unsigned cnt = blocks[L][blk];
+        unsigned need = (cnt < 6u) ? cnt : 6u;
+        unsigned pair = blk * 2u;
+        coeff[0] = (low[pair] + low[pair + 1u]) >> 1;
+        coeff[1] = mul_q15(low[pair] - low[pair + 1u], 11585);
+        for (unsigned k = 2u; k < need; ++k)
+            coeff[k] = hoc_tbl[blk][b[5u + blk]][k - 2u];
+        for (unsigned i = 0; i < cnt; ++i, ++at) {
+            shape[at] += dct_inverse(coeff, need, i, cnt);
+            avg += shape[at];
+        }
+    }
+    return avg;
+}
+
 static unsigned vq_nearest(const int32_t *target, const int16_t *tbl,
                            unsigned entries, unsigned stride, unsigned dims, unsigned step)
 {
@@ -334,369 +287,616 @@ void dstar_vocoder_init(dstar_vocoder_t *v)
     v->noiseRng = 0x12345678u;
 }
 
-/* --- Encoder: fast pitch + 256-pt real FFT harmonic estimator + AMBE-2400 VQ --- */
+/* --- Encoder ---------------------------------------------------------------
+ *
+ * MBE analysis (Griffin & Lim's multiband excitation model): pitch, voicing
+ * and harmonic amplitudes are all measured on the same 201-sample window by a
+ * least-squares fit of the window's own spectrum at every harmonic, so the
+ * three always describe the same instant of the signal.
+ */
+
+static inline int16_t enc_sin(uint32_t i)
+{
+    i &= 511u;
+    if (i <= 128u) return enc_sin512[i];
+    if (i <= 256u) return enc_sin512[256u - i];
+    if (i <= 384u) return (int16_t)(-enc_sin512[i - 256u]);
+    return (int16_t)(-enc_sin512[512u - i]);
+}
+
+static inline int32_t mul_r15(int32_t a, int32_t b)
+{
+    return (a * b + (1 << 14)) >> 15; /* |a| < 2^16 */
+}
+
+/* 256-point complex FFT in place with block scaling: every value stays below
+ * 2^15. Returns the number of halvings done. */
+static int cfft256(int32_t *z)
+{
+    int shifts = 0;
+    for (unsigned i = 1u, j = 0u; i < 256u; ++i) {
+        unsigned bit = 128u;
+        for (; (j & bit) != 0u; bit >>= 1)
+            j ^= bit;
+        j |= bit;
+        if (i < j) {
+            int32_t tr = z[2u * i], ti = z[2u * i + 1u];
+            z[2u * i] = z[2u * j];
+            z[2u * i + 1u] = z[2u * j + 1u];
+            z[2u * j] = tr;
+            z[2u * j + 1u] = ti;
+        }
+    }
+    for (unsigned len = 2u; len <= 256u; len <<= 1) {
+        uint32_t mag = 0u;
+        for (unsigned i = 0u; i < 512u; ++i)
+            mag |= (uint32_t)(z[i] < 0 ? -z[i] : z[i]);
+        if (mag >= (1u << 13)) { /* a butterfly grows by at most 1 + sqrt(2) */
+            int s = (mag >= (1u << 14)) ? 2 : 1;
+            for (unsigned i = 0u; i < 512u; ++i)
+                z[i] = (z[i] + (1 << (s - 1))) >> s;
+            shifts += s;
+        }
+        unsigned half = len >> 1, step = 512u / len;
+        for (unsigned k = 0u; k < half; ++k) {
+            int32_t wr = enc_sin(k * step + 128u), wi = -enc_sin(k * step);
+            for (unsigned i = k; i < 256u; i += len) {
+                int32_t *a = z + 2u * i, *b = z + 2u * (i + half);
+                int32_t tr = (b[0] * wr - b[1] * wi + (1 << 14)) >> 15;
+                int32_t ti = (b[0] * wi + b[1] * wr + (1 << 14)) >> 15;
+                b[0] = a[0] - tr;
+                b[1] = a[1] - ti;
+                a[0] += tr;
+                a[1] += ti;
+            }
+        }
+    }
+    return shifts;
+}
+
+/* Spectrum of the windowed signal around x[0] (x[-ENC_HW..ENC_HW]): 256 bins of
+ * 15.625 Hz as re, im pairs scaled to 12 bits. True value = s * 2^(*ex). */
+static void enc_spectrum(const int16_t *x, int32_t *s, int *ex)
+{
+    int32_t *z = s;
+    int32_t peak = 1;
+    memset(z, 0, 512u * sizeof(int32_t));
+    for (int n = -ENC_HW; n <= ENC_HW; ++n) {
+        /* the window's centre at sample 0 of the circular buffer: no linear phase */
+        int32_t v = (int32_t)x[n] * enc_window[n < 0 ? -n : n]; /* Q15 */
+        z[(unsigned)n & 511u] = v;
+        int32_t a = v < 0 ? -v : v;
+        if (a > peak) peak = a;
+    }
+    int down = (31 - __builtin_clz((uint32_t)peak)) - 12; /* to 13 bits */
+    for (unsigned i = 0u; i < 512u; ++i)
+        z[i] = (down >= 0) ? (z[i] >> down) : (z[i] * (1 << -down));
+    int e = down - 15 + cfft256(z);
+
+    /* Split the packed 256-point transform into the real one of 512 points */
+    s[0] = z[0] + z[1]; /* bin 0; bin 256 is not used */
+    s[1] = 0;
+    for (unsigned k = 1u; k <= 128u; ++k) {
+        unsigned m = 256u - k;
+        int32_t ar = z[2u * k], ai = z[2u * k + 1u], br = z[2u * m], bi = z[2u * m + 1u];
+        int32_t er = (ar + br) >> 1, ei = (ai - bi) >> 1;
+        int32_t dr = (ai + bi) >> 1, di = (br - ar) >> 1;
+        int32_t wr = enc_sin(k + 128u), wi = -enc_sin(k);
+        int32_t tr = mul_r15(dr, wr) - mul_r15(di, wi);
+        int32_t ti = mul_r15(dr, wi) + mul_r15(di, wr);
+        s[2u * k] = er + tr;
+        s[2u * k + 1u] = ei + ti;
+        s[2u * m] = er - tr;
+        s[2u * m + 1u] = ti - ei;
+    }
+    uint32_t mag = 1u;
+    for (unsigned i = 0u; i < 512u; ++i)
+        mag |= (uint32_t)(s[i] < 0 ? -s[i] : s[i]);
+    int sh = (31 - __builtin_clz(mag)) - 11; /* to 12 bits */
+    for (unsigned i = 0u; i < 512u; ++i)
+        s[i] = (sh > 0) ? ((s[i] + (1 << (sh - 1))) >> sh) : (s[i] * (1 << -sh));
+    *ex = e + sh;
+}
+
+typedef struct {
+    uint32_t err;    /* energy the harmonic does not explain */
+    uint32_t en;     /* energy of its band */
+    uint32_t amp2;   /* squared amplitude of the fitted harmonic, Q6 */
+    uint16_t bins;
+} enc_harm_t;
+
+/* Fit harmonics 1..n of w0Val up to bin maxBin. Returns error / energy in Q15. */
+static uint32_t enc_fit(const int32_t *s, uint32_t w0Val, unsigned n,
+                        unsigned maxBin, enc_harm_t *out)
+{
+    uint64_t te = 0u, tn = 0u;
+    uint32_t f = (w0Val + 1024u) >> 11; /* bins, Q12 */
+    uint32_t c = f;
+    int k = (int)((f - (f >> 1) + 4095u) >> 12);
+    for (unsigned l = 0u; l < n && (c >> 12) <= maxBin; ++l, c += f) {
+        int hi = (int)((c + (f >> 1) + 4095u) >> 12); /* first bin of the next band */
+        if (hi > 256) hi = 256;
+        int32_t nr = 0, ni = 0;
+        uint32_t ww = 1u, en = 0u;
+        int first = k;
+        for (; k < hi; ++k) {
+            int32_t d = (k * 4096) - (int32_t)c;
+            uint32_t j = (uint32_t)((d < 0 ? -d : d) + 64) >> 7;
+            int32_t w = (j < ENC_RESP_LEN) ? enc_response[j] : 0;
+            int32_t re = s[2 * k], im = s[2 * k + 1];
+            nr += w * re;
+            ni += w * im;
+            ww += (uint32_t)(w * w);
+            en += (uint32_t)(re * re + im * im);
+        }
+        int32_t q = (int32_t)(ww >> 12);
+        if (q < 1) q = 1;
+        int32_t ar = (nr * 8) / q, ai = (ni * 8) / q; /* Q3 */
+        uint32_t a2 = (uint32_t)(ar * ar) + (uint32_t)(ai * ai);
+        uint32_t pr = (uint32_t)(((uint64_t)a2 * (uint32_t)q) >> 18);
+        uint32_t er = (pr < en) ? (en - pr) : 0u;
+        te += er;
+        tn += en;
+        if (out != NULL) {
+            out[l].err = er;
+            out[l].en = en;
+            out[l].amp2 = a2;
+            out[l].bins = (uint16_t)(k > first ? k - first : 1);
+        }
+    }
+    return (tn > 0u) ? (uint32_t)((te << 15) / tn) : 32768u;
+}
+
+/* Pitch candidates: peaks of the normalised autocorrelation of the low-passed
+ * signal around lp[0]. Lag in 1/64 of 8 kHz sample, cost Q15 (0 = periodic). */
+static void enc_pitch_candidates(const int16_t *lp, int avail, dstar_pitch_cand_t *o)
+{
+    int32_t r[ENC_LAG_MAX + 3];
+    int32_t peak = 1;
+    for (int i = -2 * ENC_CORR_HALF - ENC_LAG_MAX - 1; i < avail; ++i) {
+        int32_t a = lp[i] < 0 ? -lp[i] : lp[i];
+        if (a > peak) peak = a;
+    }
+    int sh = (31 - __builtin_clz((uint32_t)peak)) - 11; /* products to 24 bits */
+    if (sh < 0) sh = 0;
+    for (int lag = ENC_LAG_MIN - 1; lag <= ENC_LAG_MAX + 1; ++lag) {
+        int32_t ab = 0, aa = 0, bb = 0;
+        for (int n = -ENC_CORR_HALF; n < ENC_CORR_HALF; ++n) {
+            int j = 2 * n + lag;
+            if (j >= avail)
+                break;
+            int32_t u = lp[2 * n - lag] >> sh, v = lp[j] >> sh;
+            ab += u * v;
+            aa += u * u;
+            bb += v * v;
+        }
+        int32_t c = 0;
+        if (ab > 0) {
+            int32_t d = fast_log2_q11((uint32_t)ab)
+                      - ((fast_log2_q11((uint32_t)aa + 1u) + fast_log2_q11((uint32_t)bb + 1u)) >> 1);
+            c = fast_exp2_q11(clamp32(d, -12 * Q11, 0) + 15 * Q11);
+        }
+        r[lag] = c;
+    }
+    o->n = 0u;
+    for (int lag = ENC_LAG_MIN; lag <= ENC_LAG_MAX; ++lag) {
+        if (r[lag] <= r[lag - 1] || r[lag] < r[lag + 1] || r[lag] < 8192)
+            continue;
+        int32_t den = 2 * (r[lag - 1] - 2 * r[lag] + r[lag + 1]);
+        int32_t num = r[lag - 1] - r[lag + 1];
+        int32_t d64 = (den < 0) ? (num * 64) / den : 0; /* peak offset, 1/64 lag */
+        uint16_t per = (uint16_t)(2 * (lag * 64 + d64));
+        int32_t val = r[lag] - ((num >> 2) * d64) / 64;
+        /* 0.04 per octave towards the short period */
+        int32_t bias = ((fast_log2_q11(per) - fast_log2_q11(20u * 64u)) * 1311) >> 11;
+        int32_t cost = 32768 - val + bias;
+        unsigned at = o->n;
+        if (at == DSTAR_PITCH_CANDS) {
+            if (cost >= o->cost[--at])
+                continue;
+        } else {
+            o->n++;
+        }
+        for (; at > 0u && o->cost[at - 1u] > cost; --at) {
+            o->cost[at] = o->cost[at - 1u];
+            o->period[at] = o->period[at - 1u];
+            o->corr[at] = o->corr[at - 1u];
+        }
+        o->cost[at] = cost;
+        o->period[at] = per;
+        o->corr[at] = val;
+    }
+}
+
+/* Choose a candidate by its cost plus the jump from the previous frame's
+ * candidates. Returns its index or -1. */
+static int enc_track(dstar_vocoder_t *v, dstar_pitch_cand_t *cur)
+{
+    const dstar_pitch_cand_t *prev = &v->encCand;
+    int32_t best = INT32_MAX;
+    int idx = -1;
+    for (unsigned i = 0u; i < cur->n; ++i) {
+        int32_t m = (prev->n > 0u) ? 16384 : 0;
+        int32_t lp = fast_log2_q11(cur->period[i]);
+        for (unsigned j = 0u; j < prev->n; ++j) {
+            int32_t d = lp - fast_log2_q11(prev->period[j]);
+            int32_t t = prev->cost[j] + ((d < 0 ? -d : d) * 11); /* |ln ratio|, Q15 */
+            if (t < m) m = t;
+        }
+        cur->cost[i] += (m * 13) >> 5; /* 0.4 */
+        if (cur->cost[i] < best) {
+            best = cur->cost[i];
+            idx = (int)i;
+        }
+    }
+    for (unsigned i = 0u; i < cur->n; ++i)
+        cur->cost[i] -= best;
+    v->encCand = *cur;
+    return idx;
+}
+
+/* Refine a period (1/64 sample) to the w0 whose harmonics fit best below 2 kHz */
+static uint32_t enc_refine(const int32_t *s, uint32_t period64)
+{
+    uint32_t base = (uint32_t)((UINT64_C(1) << 38) / period64);
+    uint32_t best = UINT32_MAX, w = base;
+    for (int i = -6; i <= 6; ++i) { /* +-3 % */
+        uint32_t t = base + (uint32_t)((int32_t)(base / 200u) * i);
+        uint32_t e = enc_fit(s, t, DSTAR_MAX_HARM, ENC_FIT_BINS, NULL);
+        if (e < best) {
+            best = e;
+            w = t;
+        }
+    }
+    for (uint32_t d = base / 400u; d >= base / 1600u; d >>= 1) {
+        uint32_t mid = w;
+        for (int i = -1; i <= 1; i += 2) {
+            uint32_t t = mid + (uint32_t)((int32_t)d * i);
+            uint32_t e = enc_fit(s, t, DSTAR_MAX_HARM, ENC_FIT_BINS, NULL);
+            if (e < best) {
+                best = e;
+                w = t;
+            }
+        }
+    }
+    return w;
+}
+
+/* Quantize the log2 amplitudes (Q11, decoder model domain) into b[2..8]: the
+ * louder harmonics weigh more, the block means are searched jointly. */
+static void enc_quantize(dstar_vocoder_t *v, const int32_t *logm, unsigned L,
+                         uint32_t w0Val, uint16_t b[9])
+{
+    int32_t pred[DSTAR_MAX_HARM], r[DSTAR_MAX_HARM], w[DSTAR_MAX_HARM];
+    int16_t basis[7][DSTAR_MAX_HARM];
+    predict_logm(v->encLogm, v->encL, L, pred);
+
+    int32_t mean = 0, top = INT32_MIN;
+    for (unsigned l = 0u; l < L; ++l) {
+        mean += logm[l];
+        w[l] = logm[l] + (voicing[b[1]][harm_band(w0Val, l)] ? 0 : noise_gain[b[0]]);
+        if (w[l] > top) top = w[l];
+    }
+    mean /= (int32_t)L;
+    for (unsigned l = 0u; l < L; ++l) {
+        r[l] = logm[l] - mean - pred[l];
+        w[l] = fast_exp2_q11(8 * Q11 + ((w[l] - top) >> 1)); /* sqrt(amplitude), Q8 */
+        if (w[l] < 8) w[l] = 8;
+    }
+
+    /* What each PRBA coefficient adds to every harmonic, Q12, and the plain
+     * (unweighted) coefficients u of the residual */
+    int32_t u[7] = { 0 };
+    unsigned at = 0u;
+    for (unsigned q = 0u; q < 4u; ++q) {
+        unsigned cnt = blocks[L][q];
+        int32_t d0 = 0, d1 = 0;
+        uint32_t step = UINT32_C(0x40000000) / cnt, ph = step;
+        for (unsigned i = 0u; i < cnt; ++i, ++at, ph += 2u * step) {
+            int32_t cs = cos_q32(ph);
+            d0 += r[at];
+            d1 += mul_q15(r[at], (int16_t)cs);
+            for (unsigned k = 0u; k < 7u; ++k) {
+                int32_t a = enc_prba_cos[k][2u * q], c = enc_prba_cos[k][2u * q + 1u];
+                basis[k][at] = (int16_t)(((a + c) >> 1)
+                             + ((((a - c) * 11585) >> 15) * cs >> 14));
+            }
+        }
+        d0 /= (int32_t)cnt;
+        d1 = ((d1 / (int32_t)cnt) * 23170) >> 14; /* sqrt(2) */
+        for (unsigned k = 0u; k < 7u; ++k)
+            u[k] += (d0 + d1) * enc_prba_cos[k][2u * q] + (d0 - d1) * enc_prba_cos[k][2u * q + 1u];
+    }
+    for (unsigned k = 0u; k < 7u; ++k)
+        u[k] >>= 16;
+
+    /* Weighted normal equations: cost(z) = z' G z - 2 z' y */
+    int32_t G[7][7], y[7];
+    for (unsigned a = 0u; a < 7u; ++a) {
+        int64_t sy = 0;
+        int32_t wb[DSTAR_MAX_HARM];
+        for (unsigned l = 0u; l < L; ++l) {
+            wb[l] = w[l] * basis[a][l]; /* Q20 */
+            sy += (int64_t)wb[l] * r[l];
+        }
+        y[a] = (int32_t)(sy >> 12);
+        for (unsigned c = a; c < 7u; ++c) {
+            int64_t sg = 0;
+            for (unsigned l = 0u; l < L; ++l)
+                sg += (int64_t)wb[l] * basis[c][l];
+            G[a][c] = G[c][a] = (int32_t)(sg >> 24);
+        }
+    }
+
+    /* Best few codewords of each book with the other at its plain value */
+    uint16_t i1[ENC_KEEP24], i2[ENC_KEEP58];
+    int64_t c1[ENC_KEEP24], c2[ENC_KEEP58];
+    int32_t y1[3], y2[4];
+    for (unsigned a = 0u; a < 3u; ++a) {
+        int64_t t = y[a];
+        for (unsigned d = 3u; d < 7u; ++d)
+            t -= (int64_t)G[a][d] * u[d];
+        y1[a] = 2 * (int32_t)t;
+    }
+    for (unsigned a = 0u; a < 4u; ++a) {
+        int64_t t = y[3u + a];
+        for (unsigned d = 0u; d < 3u; ++d)
+            t -= (int64_t)G[3u + a][d] * u[d];
+        y2[a] = 2 * (int32_t)t;
+    }
+    for (unsigned i = 0u; i < ENC_KEEP24; ++i)
+        c1[i] = INT64_MAX;
+    for (unsigned i = 0u; i < ENC_KEEP58; ++i)
+        c2[i] = INT64_MAX;
+    for (unsigned i = 0u; i < 512u; ++i) {
+        int32_t p = prba24[i][0], q = prba24[i][1], s = prba24[i][2];
+        int64_t c = (int64_t)p * (G[0][0] * p + 2 * (G[0][1] * q + G[0][2] * s) - y1[0])
+                  + (int64_t)q * (G[1][1] * q + 2 * G[1][2] * s - y1[1])
+                  + (int64_t)s * (G[2][2] * s - y1[2]);
+        unsigned k = ENC_KEEP24;
+        for (; k > 0u && c < c1[k - 1u]; --k) {
+            if (k < ENC_KEEP24) {
+                c1[k] = c1[k - 1u];
+                i1[k] = i1[k - 1u];
+            }
+        }
+        if (k < ENC_KEEP24) {
+            c1[k] = c;
+            i1[k] = (uint16_t)i;
+        }
+    }
+    for (unsigned i = 0u; i < 128u; ++i) {
+        const int16_t *z = prba58[i];
+        int64_t c = 0;
+        for (unsigned a = 0u; a < 4u; ++a) {
+            int32_t t = G[3u + a][3u + a] * z[a] - y2[a];
+            for (unsigned d = a + 1u; d < 4u; ++d)
+                t += 2 * G[3u + a][3u + d] * z[d];
+            c += (int64_t)z[a] * t;
+        }
+        unsigned k = ENC_KEEP58;
+        for (; k > 0u && c < c2[k - 1u]; --k) {
+            if (k < ENC_KEEP58) {
+                c2[k] = c2[k - 1u];
+                i2[k] = i2[k - 1u];
+            }
+        }
+        if (k < ENC_KEEP58) {
+            c2[k] = c;
+            i2[k] = (uint16_t)i;
+        }
+    }
+    /* Best pair: c1 and c2 each hold the cross term with the other's plain
+     * value; swap those for the real one, 2 z24' G (z58 - u58) - 2 u24' G z58 */
+    int64_t best = INT64_MAX;
+    for (unsigned i = 0u; i < ENC_KEEP24; ++i) {
+        const int16_t *z = prba24[i1[i]];
+        int32_t g[4];
+        int64_t base = c1[i];
+        for (unsigned d = 0u; d < 4u; ++d) {
+            g[d] = 2 * (G[0][3u + d] * (z[0] - u[0]) + G[1][3u + d] * (z[1] - u[1])
+                      + G[2][3u + d] * (z[2] - u[2]));
+            int32_t full = 2 * (G[0][3u + d] * z[0] + G[1][3u + d] * z[1] + G[2][3u + d] * z[2]);
+            base -= (int64_t)full * u[3u + d];
+        }
+        for (unsigned j = 0u; j < ENC_KEEP58; ++j) {
+            const int16_t *t = prba58[i2[j]];
+            int64_t c = base + c2[j] + (int64_t)g[0] * t[0] + (int64_t)g[1] * t[1]
+                      + (int64_t)g[2] * t[2] + (int64_t)g[3] * t[3];
+            if (c < best) {
+                best = c;
+                b[3] = i1[i];
+                b[4] = i2[j];
+            }
+        }
+    }
+
+    /* Higher-order coefficients of each block on what is left */
+    at = 0u;
+    for (unsigned q = 0u; q < 4u; ++q) {
+        unsigned cnt = blocks[L][q];
+        unsigned need = (cnt < 6u) ? cnt : 6u;
+        int32_t cs[4][32];
+        uint32_t step = UINT32_C(0x40000000) / cnt;
+        for (unsigned i = 0u; i < cnt; ++i) {
+            for (unsigned a = 0u; a < 3u; ++a)
+                r[at + i] -= ((int32_t)basis[a][at + i] * prba24[b[3]][a]) >> 12;
+            for (unsigned a = 0u; a < 4u; ++a)
+                r[at + i] -= ((int32_t)basis[3u + a][at + i] * prba58[b[4]][a]) >> 12;
+            for (unsigned k = 2u; k < need; ++k)
+                cs[k - 2u][i] = cos_q32(step * k * (2u * i + 1u)) >> 2; /* 2 cos, Q12 */
+        }
+        int64_t low = INT64_MAX;
+        for (unsigned i = 0u; i < 16u; i += (q == 3u) ? 2u : 1u) {
+            int64_t c = 0;
+            for (unsigned j = 0u; j < cnt; ++j) {
+                int32_t t = 0;
+                for (unsigned k = 2u; k < need; ++k)
+                    t += cs[k - 2u][j] * hoc_tbl[q][i][k - 2u];
+                t = clamp32(r[at + j] - (t >> 12), -32767, 32767);
+                c += (int64_t)(t * t) * w[at + j];
+            }
+            if (c < low) {
+                low = c;
+                b[5u + q] = (uint16_t)i;
+            }
+        }
+        at += cnt;
+    }
+
+    /* Gain last, against the shape the decoder will really build */
+    int32_t shape[DSTAR_MAX_HARM];
+    int32_t avg = rebuild_shape(v->encLogm, v->encL, L, b, shape) / (int32_t)L;
+    int32_t halfLog = fast_log2_q11(L) >> 1;
+    int32_t num = 0, den = 0;
+    for (unsigned l = 0u; l < L; ++l) {
+        num += w[l] * (logm[l] - (shape[l] - avg));
+        den += w[l];
+    }
+    int32_t delta = num / den + halfLog - (v->encGamma >> 1);
+    b[2] = (uint16_t)vq_nearest(&delta, gain, 64u, 1u, 1u, 1u);
+
+    int32_t gamma = gain[b[2]] + (v->encGamma >> 1);
+    v->encL = (uint8_t)L;
+    v->encGamma = sat16(gamma);
+    for (unsigned l = 0u; l < L; ++l)
+        v->encLogm[l] = sat16(shape[l] - avg + gamma - halfLog);
+}
+
 void dstar_vocoder_encode(dstar_vocoder_t *v,
                           const int16_t pcm[DSTAR_PCM_FRAME],
                           uint8_t bits[DSTAR_AMBE_BITS])
 {
     uint16_t b[9] = { 0 };
 
-    /* 1) DC block + frame energy check */
-    int16_t cur[DSTAR_PCM_FRAME];
-    uint64_t energy = 0u;
-    for (unsigned i = 0; i < DSTAR_PCM_FRAME; ++i) {
-        int32_t x = pcm[i];
-        int32_t y = ((v->dcY * 31) >> 5) + x - v->dcX;
-        v->dcX = x;
-        v->dcY = y;
-        int16_t s = sat16(y);
-        cur[i] = s;
-        energy += (uint64_t)((int32_t)s * (int32_t)s);
+    /* 1) DC blocker (10 Hz). The first sample sets its state, so the microphone's
+     *    DC offset does not start the call with a step. */
+    int16_t x[ENC_X_HIST + DSTAR_PCM_FRAME];
+    memcpy(x, v->inHist, sizeof(v->inHist));
+    if (!v->encStarted) {
+        v->encStarted = 1u;
+        v->dcX = pcm[0];
+    }
+    uint32_t loud = 0u;
+    for (unsigned i = 0u; i < DSTAR_PCM_FRAME; ++i) {
+        v->dcY += ((int32_t)pcm[i] - v->dcX) * 256 - (v->dcY >> 7); /* Q8 */
+        v->dcX = pcm[i];
+        int16_t s = sat16((v->dcY + 128) >> 8);
+        x[ENC_X_HIST + i] = s;
+        loud |= (uint32_t)(s < 0 ? -s : s);
+    }
+    memcpy(v->inHist, x + DSTAR_PCM_FRAME, sizeof(v->inHist));
+
+    /* Low-passed copy for the pitch search */
+    memmove(v->lpHist, v->lpHist + DSTAR_PCM_FRAME,
+            (ENC_LP_LEN - DSTAR_PCM_FRAME) * sizeof(int16_t));
+    for (unsigned i = 0u; i < DSTAR_PCM_FRAME; ++i) {
+        int32_t acc = 0;
+        for (unsigned t = 0u; t < 15u; ++t)
+            acc += (int32_t)x[ENC_X_HIST + i - 14u + t] * pitch_lpf[t];
+        v->lpHist[ENC_LP_LEN - DSTAR_PCM_FRAME + i] = sat16(acc >> 15);
     }
 
-    /* Update 2x decimated low-passed history for pitch autocorrelation */
-    memmove(v->lpHist, v->lpHist + 80, (168u - 80u) * sizeof(int16_t));
-    for (unsigned i = 0; i < DSTAR_PCM_FRAME; ++i) {
-        memmove(v->lpBuf, v->lpBuf + 1, 14u * sizeof(int16_t));
-        v->lpBuf[14] = cur[i];
-        if ((i & 1u) == 1u) {
-            int32_t acc = 0;
-            for (unsigned t = 0; t < 15u; ++t)
-                acc += (int32_t)v->lpBuf[t] * (int32_t)pitch_lpf[t];
-            v->lpHist[88u + (i >> 1)] = sat16(acc >> 15);
-        }
-    }
-
-    /* Silence gate with 120 ms hangover so brief inter-syllable pauses and
-     * plosive closures do not reset decGamma=0 on hardware AMBE-3000 radios. */
-    uint32_t meanSq = (uint32_t)(energy / DSTAR_PCM_FRAME);
-    if (meanSq < 900u) {
+    /* A silence frame only for a dead input. Pauses in speech are coded like any
+     * other sound: silence frames there chop the words and make the receiver
+     * start its prediction again on every syllable. */
+    if (loud < 8u) {
         if (v->silRun < 255u)
             v->silRun++;
-        if (v->silRun >= 6u) {
-            b[0] = 124u;
-            pack_fields(b, bits);
-            v->encL = 0u;
-            v->encGamma = 0;
-            v->prevPeriod4 = 0u;
-            v->prevVoicingMask = 0u;
-            memcpy(v->inHist, cur + (DSTAR_PCM_FRAME - 96u), 96u * sizeof(int16_t));
-            return;
-        }
     } else {
         v->silRun = 0u;
     }
-
-    /* 2) Normalized autocorrelation pitch estimation at 4 kHz (lags 10..58 -> 20..116 at 8 kHz) */
-    int16_t nl[168];
-    int32_t peakLp = 1;
-    for (unsigned i = 0; i < 168u; ++i) {
-        int32_t a = v->lpHist[i] < 0 ? -v->lpHist[i] : v->lpHist[i];
-        if (a > peakLp) peakLp = a;
-    }
-    int sh = (peakLp > 1024) ? (21 - __builtin_clz((uint32_t)peakLp)) : 0;
-    if (sh < 0) sh = 0;
-    for (unsigned i = 0; i < 168u; ++i)
-        nl[i] = (int16_t)(v->lpHist[i] >> sh);
-
-    const int16_t *ax = nl + 64; /* 104-sample window */
-    int32_t e0 = 1;
-    for (int i = 0; i < 104; ++i)
-        e0 += (int32_t)ax[i] * ax[i];
-
-    int32_t bestCorr = 0;
-    int bestLag = 24;
-    int32_t corrTab[60];
-    memset(corrTab, 0, sizeof(corrTab));
-
-    for (int lag = 10; lag <= 58; ++lag) {
-        int32_t num = 0, et = 1;
-        for (int i = 0; i < 104; ++i) {
-            int32_t bval = ax[i - lag];
-            num += (int32_t)ax[i] * bval;
-            et  += bval * bval;
-        }
-        int32_t c = 0;
-        if (num > 0) {
-            /* Normalized correlation Q10: 1024 * num / sqrt(e0 * et) */
-            int32_t logN = fast_log2_q11((uint32_t)num);
-            int32_t logD = (fast_log2_q11((uint32_t)e0) + fast_log2_q11((uint32_t)et)) >> 1;
-            int32_t diff = logN - logD; /* <= 0 */
-            c = fast_exp2_q11(diff + (10 * Q11));
-        }
-        corrTab[lag] = c;
+    if (v->silRun >= 6u) {
+        b[0] = 124u;
+        pack_fields(b, bits);
+        v->encL = 0u;
+        v->encGamma = 0;
+        v->encCand.n = 0u;
+        v->prevVoicingMask = 0u;
+        return;
     }
 
-    /* Select strongest local peak with gentle anti-formant bias against very
-     * short lags (< 16 -> > 250 Hz) unless they clearly dominate, preventing
-     * single-frame jumps to F1 resonance on adult voices. */
-    int32_t bestScore = 0;
-    for (int lag = 11; lag <= 57; ++lag) {
-        int32_t c = corrTab[lag];
-        if (c < corrTab[lag - 1] || c < corrTab[lag + 1])
-            continue;
-        int32_t score = (lag < 16) ? ((c * 90) / 100) : c;
-        if (score > bestScore) {
-            bestScore = score;
-            bestCorr = c;
-            bestLag = lag;
-        }
+    /* 2) Spectrum around the frame's centre and its level against the call's peak */
+    const int16_t *mid = x + ENC_X_HIST + DSTAR_PCM_FRAME - ENC_CENTRE;
+    int32_t s[512];
+    int ex = 0;
+    enc_spectrum(mid, s, &ex);
+
+    uint64_t e2 = 0u;
+    for (int i = -80; i < 80; ++i)
+        e2 += (uint32_t)((int32_t)mid[i] * mid[i]);
+    int32_t level = fast_log2_q11((uint32_t)(e2 / 160u) + 1u);
+    v->peakLevel -= 34; /* 0.05 dB */
+    if (level > v->peakLevel)
+        v->peakLevel = level;
+    /* 1 down to 25 dB under the peak, 0 from 42 dB, Q8 */
+    int32_t quiet = clamp32(((level - v->peakLevel + 28574) * 256) / 11565, 0, 256);
+
+    /* 3) Pitch */
+    dstar_pitch_cand_t cand;
+    enc_pitch_candidates(v->lpHist + ENC_LP_LEN - ENC_CENTRE + 7, ENC_CENTRE - 7, &cand);
+    int ci = enc_track(v, &cand);
+    bool pitched = (ci >= 0) && (cand.corr[ci] > 11469); /* 0.35 */
+    if (pitched) {
+        uint32_t w = enc_refine(s, cand.period[ci]);
+        v->prevPeriod4 = (uint16_t)clamp32((int32_t)((UINT64_C(1) << 34) / w), 80, 492);
+    } else if (v->prevPeriod4 == 0u) {
+        v->prevPeriod4 = 160u;
     }
-    if (bestScore == 0) {
-        for (int lag = 10; lag <= 58; ++lag) {
-            if (corrTab[lag] > bestCorr) {
-                bestCorr = corrTab[lag];
-                bestLag = lag;
+    b[0] = (uint16_t)find_pitch_index(v->prevPeriod4);
+    if (pitched) { /* the best of the table's three nearest */
+        unsigned near = b[0];
+        uint32_t best = UINT32_MAX;
+        for (unsigned i = (near > 0u) ? near - 1u : 0u; i <= near + 1u && i < 120u; ++i) {
+            uint32_t e = enc_fit(s, w0[i], DSTAR_MAX_HARM, ENC_FIT_BINS, NULL);
+            if (e < best) {
+                best = e;
+                b[0] = (uint16_t)i;
             }
         }
     }
-
-    /* Octave-doubling guard: only halve lag when half-period correlation is
-     * genuinely equal (>= 95%), avoiding false jumps to 2nd harmonic on male voices. */
-    int halfLag = bestLag >> 1;
-    if (halfLag >= 10 && corrTab[halfLag] * 100 >= bestCorr * 95) {
-        bestLag = halfLag;
-        bestCorr = corrTab[halfLag];
-    } else {
-        int thirdLag = bestLag / 3;
-        if (thirdLag >= 10 && corrTab[thirdLag] * 100 >= bestCorr * 96) {
-            bestLag = thirdLag;
-            bestCorr = corrTab[thirdLag];
-        }
-    }
-    /* Smooth continuity with previous frame pitch to prevent single-frame octave glitches */
-    if (v->prevPeriod4 != 0u) {
-        int prevLag = (int)(v->prevPeriod4 / 8u);
-        if (prevLag >= 11 && prevLag <= 57) {
-            int locBest = prevLag;
-            for (int d = -4; d <= 4; ++d) {
-                int l = prevLag + d;
-                if (l >= 10 && l <= 58 && corrTab[l] > corrTab[locBest])
-                    locBest = l;
-            }
-            if (corrTab[locBest] >= 360 && corrTab[locBest] * 100 >= bestCorr * 72) {
-                bestLag = locBest;
-                bestCorr = corrTab[locBest];
-            }
-        }
-    }
-
-    /* Parabolic quarter-sample pitch refinement */
-    uint16_t p4 = (uint16_t)(bestLag * 8);
-    if (bestLag > 10 && bestLag < 58) {
-        int32_t cm = corrTab[bestLag - 1];
-        int32_t c0 = corrTab[bestLag];
-        int32_t cp = corrTab[bestLag + 1];
-        int32_t den = (cm - 2 * c0 + cp);
-        if (den < -4) {
-            int32_t delta = ((cm - cp) * 4) / den; /* in quarter-samples at 8 kHz */
-            delta = clamp32(delta, -4, 4);
-            p4 = (uint16_t)((int32_t)p4 + delta);
-        }
-    }
-
-    bool pitched = (bestCorr >= 340); /* ~0.33 normalized correlation */
-    b[0] = (uint16_t)(pitched ? find_pitch_index(p4) : 80u);
-    v->prevPeriod4 = pitched ? period4[b[0]] : 0u;
-
     unsigned L = lengths[b[0]];
     uint32_t w0Val = w0[b[0]];
 
-    /* 3) 256-point Hamming-windowed real FFT */
-    int16_t fftIn[FFT_N];
-    memset(fftIn, 0, sizeof(fftIn));
-    /* Place 200 samples (40 from inHist tail + 160 current) centered in 256-pt buffer */
-    for (int i = 0; i < WIN_LEN; ++i) {
-        int16_t s = (i < 40) ? v->inHist[96 - 40 + i] : cur[i - 40];
-        /* Hamming window: 0.54 - 0.46 * cos(2*pi*i / 199) in Q15 */
-        uint32_t ang = ((uint32_t)i * 256u) / (WIN_LEN - 1u);
-        int32_t w = 17695 - (((int32_t)15073 * sin_idx256(ang + 64u)) >> 15);
-        fftIn[i + 28] = (int16_t)mul_q15(s, (int16_t)w);
-    }
-    memcpy(v->inHist, cur + (DSTAR_PCM_FRAME - 96u), 96u * sizeof(int16_t));
-
-    uint32_t power[FFT_HALF];
-    rfft256_power(fftIn, power);
-
-    /* 4) Estimate per-harmonic log2 amplitudes & MBE harmonic-to-valley voicing
-     *    across the 4 AMBE-2400 frequency quartiles (0-1, 1-2, 2-3, 3-4 kHz). */
-    int32_t logAmp[DSTAR_MAX_HARM];
-    int32_t maxLogAmp = -32 * Q11;
-    uint64_t qHarm[4] = { 0 };
-    uint64_t qVal[4]  = { 0 };
-
-    /* Bin spacing in Q8: (w0Val / 2^32) * 256 = w0Val >> 24 (in bins), Q8 = w0Val >> 16 */
-    uint32_t stepBinQ8 = w0Val >> 16;
-    for (unsigned l = 0; l < L; ++l) {
-        uint32_t centerQ8 = stepBinQ8 * (l + 1u);
-        int lo = (int)((centerQ8 - (stepBinQ8 >> 1) + 128u) >> 8);
-        int hi = (int)((centerQ8 + (stepBinQ8 >> 1) + 128u) >> 8);
-        if (lo < 1) lo = 1;
-        if (hi >= FFT_HALF) hi = FFT_HALF - 1;
-        if (hi < lo) hi = lo;
-
-        uint32_t sumP = 1u;
-        for (int k = lo; k <= hi; ++k)
-            sumP += power[k];
-
-        /* Measure harmonic-lobe concentration vs inter-harmonic valley energy.
-         * Allow +/-1 bin tracking around centerQ8 so minor pitch quantization
-         * drift at high harmonics (2-4 kHz) does not misclassify vowels as noise. */
+    /* 4) Voicing: how much of each 1 kHz band the harmonics explain */
+    enc_harm_t h[DSTAR_MAX_HARM];
+    memset(h, 0, sizeof(h));
+    enc_fit(s, w0Val, L, 256u, h);
+    uint64_t qe[4] = { 0 }, qn[4] = { 0 };
+    for (unsigned l = 0u; l < L; ++l) {
         unsigned q = harm_band(w0Val, l) >> 1;
-        int cBin = (int)((centerQ8 + 128u) >> 8);
-        if (cBin < 1) cBin = 1;
-        if (cBin >= FFT_HALF) cBin = FFT_HALF - 1;
+        qe[q] += h[l].err;
+        qn[q] += h[l].en;
+    }
+    for (unsigned q = 0u; pitched && q < 4u; ++q) {
+        uint8_t bit = (uint8_t)(8u >> q);
+        /* 0.62, times or over 1.14 by the previous decision; half that when quiet.
+         * Live speech coded by an IC-705 is voiced in every band of nearly all
+         * its vowels; a tighter threshold leaves noise in them. */
+        uint32_t th = (v->prevVoicingMask & bit) ? 182u : 140u;
+        th = (th * (256u + (uint32_t)quiet)) >> 9;
+        if ((qe[q] << 8) < qn[q] * th)
+            b[1] |= bit;
+    }
+    v->prevVoicingMask = (uint8_t)b[1];
 
-        int pLo = (cBin > lo) ? (cBin - 1) : lo;
-        int pHi = (cBin < hi) ? (cBin + 1) : hi;
-        int kPeak = cBin;
-        uint32_t peakP = power[cBin];
-        for (int k = pLo; k <= pHi; ++k) {
-            if (power[k] > peakP) {
-                peakP = power[k];
-                kPeak = k;
-            }
-        }
-        uint32_t hP = peakP;
-        if (stepBinQ8 >= 768u) {
-            /* Add stronger adjacent bin to capture full Hamming main lobe */
-            uint32_t pL = (kPeak > lo) ? power[kPeak - 1] : 0u;
-            uint32_t pR = (kPeak < hi) ? power[kPeak + 1] : 0u;
-            hP += (pL > pR) ? pL : pR;
-            /* Compare harmonic lobe against valley bin midway to next harmonic */
-            int vBin = (int)((centerQ8 + (stepBinQ8 >> 1) + 128u) >> 8);
-            if (vBin < 1) vBin = 1;
-            if (vBin >= FFT_HALF) vBin = FFT_HALF - 1;
-            /* Avoid colliding with the tracked peak bin if pitch drifted */
-            if (vBin == kPeak && vBin + 1 < FFT_HALF) vBin++;
-            qHarm[q] += hP;
-            qVal[q]  += (uint64_t)power[vBin] + 1u;
+    /* 5) Log2 amplitudes in the decoder's model domain */
+    int32_t logm[DSTAR_MAX_HARM];
+    uint32_t fBin = w0Val >> 11; /* Q12 */
+    for (unsigned l = 0u; l < L; ++l) {
+        int32_t a;
+        if (voicing[b[1]][harm_band(w0Val, l)]) {
+            a = ((fast_log2_q11(h[l].amp2 + 1u)) >> 1) + ex * Q11 + ENC_VOICED_Q11;
         } else {
-            int vBin = (int)((centerQ8 + (stepBinQ8 >> 1) + 128u) >> 8);
-            if (vBin < 1) vBin = 1;
-            if (vBin >= FFT_HALF) vBin = FFT_HALF - 1;
-            qHarm[q] += hP << 1;
-            qVal[q]  += (uint64_t)power[vBin] + 1u;
+            /* band power, for a whole harmonic's width whatever bins it got */
+            a = ((fast_log2_q11(h[l].en + 1u) + fast_log2_q11(fBin)
+                  - fast_log2_q11((uint32_t)h[l].bins)) >> 1)
+              + ex * Q11 + ENC_UNVOICED_Q11 - noise_gain[b[0]];
         }
-
-        /* Exact 0 dB unity calibration for 200-sample Hamming in 256-pt rfft >> 12
-         * (verified: log2(A)*2048 - (fast_log2_q11(sumP) >> 1) == +1736). */
-        int32_t a = (fast_log2_q11(sumP) >> 1) + 1736;
-        logAmp[l] = a;
-        if (a > maxLogAmp)
-            maxLogAmp = a;
+        logm[l] = clamp32(a + ENC_LEVEL_Q11 - VOICE_GAIN_Q11, -6 * Q11, 13 * Q11);
     }
 
-    /* Choose 4-bit voicing mask b[1] in 0..15 (voicing[b1] maps bit 3..0 to
-     * band pairs (0,1), (2,3), (4,5), (6,7)) with mild hysteresis to prevent
-     * 25 Hz frame-to-frame voicing chatter. */
-    if (pitched) {
-        uint8_t mask = 0u;
-        /* Quartile 0 (0-1 kHz): time-domain autocorrelation is measured over 0-1.1 kHz */
-        bool prevQ0 = (v->prevVoicingMask & 8u) != 0u;
-        int32_t corrThresh0 = prevQ0 ? 380 : 440;
-        if (bestCorr >= corrThresh0 ||
-            (bestCorr >= 340 && qHarm[0] >= qVal[0] * (prevQ0 ? 4u : 5u))) {
-            mask |= 8u;
-        }
-        /* Quartiles 1..3 (1-4 kHz): harmonic-to-valley spectral contrast.
-         * White noise with +/-1 bin tracking averages qHarm/qVal ~= 2.8..3.3;
-         * voiced speech harmonics exceed 5.5..20+. */
-        static const uint32_t baseThresh[4] = { 4u, 5u, 6u, 7u };
-        for (unsigned q = 1u; q < 4u; ++q) {
-            uint8_t bit = (uint8_t)(8u >> q);
-            uint32_t th = baseThresh[q];
-            if (bestCorr >= 680)
-                th = (th > 4u) ? (th - 1u) : 4u;
-            /* Hysteresis prevents boundary flip-flopping on steady vowels */
-            bool wasV = (v->prevVoicingMask & bit) != 0u;
-            uint32_t numMul = wasV ? 82u : 100u;
-            if (qHarm[q] * 100u >= qVal[q] * th * numMul)
-                mask |= bit;
-        }
-        /* Speech physics guard: upper quartile voicing requires low-band periodicity */
-        if ((mask & 8u) == 0u && bestCorr < 520)
-            mask = 0u;
-        b[1] = mask;
-        v->prevVoicingMask = mask;
-    } else {
-        b[1] = 0u; /* all unvoiced */
-        v->prevVoicingMask = 0u;
-    }
-
-    /* 5) AMBE-2400 predictive spectral envelope quantization (b[2..8]) */
-    int32_t residual[DSTAR_MAX_HARM];
-    predict_logm(v->encLogm, v->encL, L, residual);
-
-    /* Floor deep spectral nulls at -30 dB below frame peak so DCT bits stay
-     * focused on audible formants instead of chasing digital silence bins. */
-    int32_t floorAmp = maxLogAmp - (5 * Q11);
-    int32_t sumRes = 0;
-    for (unsigned l = 0; l < L; ++l) {
-        unsigned bd = harm_band(w0Val, l);
-        int32_t amp = (logAmp[l] < floorAmp) ? floorAmp : logAmp[l];
-        int32_t a = amp - VOICE_GAIN_Q11;
-        if (!voicing[b[1]][bd]) {
-            /* Compensate FFT Hamming ENBW (+3 dB in summed noise bins) before
-             * undoing decoder noise_gain so unvoiced fricatives stay 0 dB unity
-             * and do not push b[2] into saturation. */
-            a = a - (Q11 >> 1) - noise_gain[b[0]];
-        }
-        a = clamp32(a, -6 * Q11, 13 * Q11);
-        residual[l] = a - residual[l];
-        sumRes += residual[l];
-    }
-
-    int32_t mean = sumRes / (int32_t)L;
-    int32_t delta = mean + (fast_log2_q11(L) >> 1) - (v->encGamma >> 1);
-    b[2] = (uint16_t)vq_nearest(&delta, gain, 64u, 1u, 1u, 1u);
-
-    for (unsigned l = 0; l < L; ++l)
-        residual[l] -= mean;
-
-    int32_t r[8], g[8], dct[6];
-    unsigned at = 0u;
-    for (unsigned blk = 0; blk < 4u; ++blk) {
-        unsigned cnt = blocks[L][blk];
-        unsigned need = (cnt < 6u) ? cnt : 6u;
-        dct_forward(&residual[at], cnt, dct, need);
-        r[blk * 2u]      = dct[0] + mul_q15(dct[1], 23170) * 2; /* sqrt(2) * dct[1] */
-        r[blk * 2u + 1u] = dct[0] - mul_q15(dct[1], 23170) * 2;
-        b[5u + blk] = (uint16_t)vq_nearest(dct + 2, hoc_tbl[blk][0], 16u, 4u,
-                                           (need > 2u) ? (need - 2u) : 0u,
-                                           (blk == 3u) ? 2u : 1u);
-        at += cnt;
-    }
-    dct_forward(r, 8u, g, 8u);
-    b[3] = (uint16_t)vq_nearest(g + 1, prba24[0], 512u, 3u, 3u, 1u);
-    b[4] = (uint16_t)vq_nearest(g + 4, prba58[0], 128u, 4u, 4u, 1u);
-
-    /* Update encoder prediction state identically to how decoder reconstructs it */
-    int32_t shape[DSTAR_MAX_HARM], low[8], coeff[6];
-    predict_logm(v->encLogm, v->encL, L, shape);
-    prba_expand(b, low);
-    int32_t avg = 0;
-    at = 0u;
-    for (unsigned blk = 0; blk < 4u; ++blk) {
-        unsigned cnt = blocks[L][blk];
-        unsigned need = (cnt < 6u) ? cnt : 6u;
-        unsigned pair = blk * 2u;
-        coeff[0] = (low[pair] + low[pair + 1u]) >> 1;
-        coeff[1] = mul_q15(low[pair] - low[pair + 1u], 11585);
-        for (unsigned k = 2u; k < need; ++k)
-            coeff[k] = hoc_tbl[blk][b[5u + blk]][k - 2u];
-        for (unsigned i = 0; i < cnt; ++i, ++at) {
-            shape[at] += dct_inverse(coeff, need, i, cnt);
-            avg += shape[at];
-        }
-    }
-    int32_t gamma = gain[b[2]] + (v->encGamma >> 1);
-    int32_t offset = gamma - (fast_log2_q11(L) >> 1) - avg / (int32_t)L;
-    v->encL = (uint8_t)L;
-    v->encGamma = sat16(gamma);
-    for (unsigned l = 0; l < L; ++l)
-        v->encLogm[l] = sat16(shape[l] + offset);
-
+    enc_quantize(v, logm, L, w0Val, b);
     pack_fields(b, bits);
 }
 
@@ -721,25 +921,8 @@ static bool dequantize_frame(dstar_vocoder_t *v,
     }
 
     unsigned L = lengths[b[0]];
-    int32_t shape[DSTAR_MAX_HARM], low[8], coeff[6];
-    predict_logm(v->decLogm, v->decL, L, shape);
-    prba_expand(b, low);
-
-    int32_t avg = 0;
-    unsigned at = 0u;
-    for (unsigned blk = 0; blk < 4u; ++blk) {
-        unsigned cnt = blocks[L][blk];
-        unsigned need = (cnt < 6u) ? cnt : 6u;
-        unsigned pair = blk * 2u;
-        coeff[0] = (low[pair] + low[pair + 1u]) >> 1;
-        coeff[1] = mul_q15(low[pair] - low[pair + 1u], 11585);
-        for (unsigned k = 2u; k < need; ++k)
-            coeff[k] = hoc_tbl[blk][b[5u + blk]][k - 2u];
-        for (unsigned i = 0; i < cnt; ++i, ++at) {
-            shape[at] += dct_inverse(coeff, need, i, cnt);
-            avg += shape[at];
-        }
-    }
+    int32_t shape[DSTAR_MAX_HARM];
+    int32_t avg = rebuild_shape(v->decLogm, v->decL, L, b, shape);
 
     int32_t gamma = gain[b[2]] + (v->decGamma >> 1);
     int32_t offset = gamma - (fast_log2_q11(L) >> 1) - avg / (int32_t)L;
@@ -817,8 +1000,8 @@ void dstar_vocoder_decode(dstar_vocoder_t *v,
             ampStart  = (ampStart  * 5) >> 3;
         }
 
-        int32_t ampStepQ8 = ((ampTarget - ampStart) << 8) / (int32_t)DSTAR_PCM_FRAME;
-        int32_t ampQ8 = ampStart << 8;
+        int32_t ampStepQ8 = ((ampTarget - ampStart) * 256) / (int32_t)DSTAR_PCM_FRAME;
+        int32_t ampQ8 = ampStart * 256;
 
         for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
             int32_t amp = ampQ8 >> 8;

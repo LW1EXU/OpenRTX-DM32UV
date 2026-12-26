@@ -5,6 +5,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+## [0.4.5-alpha.1] - 2026-12-25
+
+Versión de prueba: todavía no se instaló en un radio. La recomendada sigue siendo la 0.4.4.
+
 ### Proyecto
 
 - README, guía de instalación, manual de uso y guía de publicación nuevos. Documentación técnica en `docs/desarrollo/` y
@@ -14,9 +18,20 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - `tools/publicar-release.sh`: publica una versión preparada en `releases/`.
 - `LICENSE` en la raíz (GPL-3.0).
 
+### Agregado
+
+- `tests/dstar/`: banco de pruebas del audio D-Star en la PC, y `grabar-mic.py` para grabar el micrófono del radio por el
+  cable.
+
 ### Corregido
 
-- `tools/instalar-dm32uv.ps1` fallaba al buscar la última versión por el nombre `v0.2.0-alpha.1`.
+- **D-Star, audio al transmitir (falta probarlo en el radio):** codificador de voz nuevo. En las pruebas en la PC la voz
+  sale mucho más clara que con la v0.4.4 (PESQ 2,98 contra 2,16). Ya no se cortan las palabras en las pausas y el
+  micrófono arranca sin golpe.
+- **D-Star, voz tapada en otros equipos (falta probarlo en el radio):** ahora se realzan los agudos antes de codificar,
+  como hace un IC-705, y las vocales salen con menos ruido.
+- `tools/instalar-dm32uv.ps1` fallaba al buscar la última versión por el nombre `v0.2.0-alpha.1`. Ahora saltea las
+  versiones de prueba: para instalar una hay que indicarla con `-Firmware`.
 - Rutas fijas de otras PC en `AGENTS.md` y en los scripts de compilación.
 
 ## [0.4.4] - 2026-12-25
