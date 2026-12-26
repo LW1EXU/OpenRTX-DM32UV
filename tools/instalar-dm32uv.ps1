@@ -4,7 +4,7 @@
 # Antes de escribir comprueba el respaldo del radio (huellas) y el firmware.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1
-#       la ultima version de releases\ (o la compilacion de desarrollo si no hay ninguna)
+#       la ultima version de releases\ que no sea de prueba (o la compilacion de desarrollo si no hay ninguna)
 #   ... -File tools\instalar-dm32uv.ps1 -Firmware releases\v0.1.0\openrtx-dm32uv-v0.1.0.bin
 #   ... -File tools\instalar-dm32uv.ps1 -Original      vuelve al firmware de fabrica
 #   ... -File tools\instalar-dm32uv.ps1 -Revisar       solo los controles, sin radio
@@ -70,7 +70,8 @@ if ($Original) {
 } else {
     if (-not $Firmware) {
         $ultima = Get-ChildItem (Join-Path $proyecto 'releases') -Directory -Filter 'v*' -ErrorAction SilentlyContinue |
-            Sort-Object { [version]($_.Name -replace '^v' -replace '-.*$') }, { $_.Name -notmatch '-' }, Name |
+            Where-Object { $_.Name -notmatch '-' } |
+            Sort-Object { [version]($_.Name -replace '^v') } |
             Select-Object -Last 1
         if ($ultima) {
             $Firmware = Join-Path $ultima.FullName "openrtx-dm32uv-$($ultima.Name).bin"
