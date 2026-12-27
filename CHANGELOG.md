@@ -5,6 +5,21 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **D-Star, `RPT1` y `RPT2`:** `#` lleva directo al lugar del módulo, y los espacios se ven como `_` mientras se escribe.
+
+### Corregido
+
+- **D-Star, BER al transmitir:** cada cuadro de voz lleva ahora el bit de paridad que faltaba. El hotspot lo contaba como
+  error en cerca de la mitad de los cuadros o más, hasta un 2,1 % de BER, aun con señal perfecta.
+- **D-Star, `RPT1` y `RPT2`:** el módulo queda siempre en el octavo lugar, con uno o dos espacios. Antes `LW1EXU  B`, con
+  dos, no entraba.
+- **D-Star, campos vacíos:** confirmar un campo sin escribir guardaba un `_`. En `RPT2` o `URCALL` eso hacía que el hotspot
+  recibiera al radio sin pasarlo al reflector. Los `_` ya guardados se limpian al prender.
+- **D-Star, reflectores:** un comando elegido y no transmitido antes de apagar ya no queda fijo en `URCALL`.
+- **D-Star, menú:** si se carga un solo `RPT`, el otro dice `Auto`, que es lo que se transmite, y no `DIRECT`.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

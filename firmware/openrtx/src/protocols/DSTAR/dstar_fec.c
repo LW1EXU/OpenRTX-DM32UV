@@ -175,16 +175,22 @@ int dstar_golay24_decode(uint32_t cw24, uint16_t *data12)
     return totalErrs;
 }
 
-uint32_t dstar_prng_c1_mask(uint16_t c0)
+/* The first n bits of the mask, MSB first */
+static uint32_t prng_mask(uint16_t c0, unsigned n)
 {
     /* Standard AMBE-2400 linear congruential PRNG seeded by c0 << 4 */
     uint32_t p = (uint32_t)(c0 & 0xFFFu) << 4;
     uint32_t mask = 0u;
-    for (unsigned i = 0; i < 23u; ++i) {
+    for (unsigned i = 0; i < n; ++i) {
         p = (173u * p + 13849u) & 0xFFFFu;
         mask = (mask << 1) | ((p >> 15) & 1u);
     }
     return mask;
+}
+
+uint32_t dstar_prng_c1_mask(uint16_t c0)
+{
+    return prng_mask(c0, 23u);
 }
 
 void dstar_fec_encode(const uint8_t bits[DSTAR_AMBE_BITS],
@@ -204,6 +210,12 @@ void dstar_fec_encode(const uint8_t bits[DSTAR_AMBE_BITS],
     uint16_t c1 = (uint16_t)words[1];
     words[0] = dstar_golay24_encode(c0);
     words[1] = dstar_golay23_encode(c1) ^ dstar_prng_c1_mask(c0);
+
+    /* The first bit of c2 (bits[24]) carries no voice data: it is the overall
+     * parity of c1, a Golay(24,12) word like c0, under the 24th mask bit.
+     * MMDVM modems count it in the BER, up to 1 in 48 if it is left at 0. */
+    uint32_t par = (dstar_golay24_encode(c1) ^ prng_mask(c0, 24u)) & 1u;
+    words[2] = (words[2] & 0x3FFu) | (par << 10);
 
     for (unsigned w = 0; w < 4u; ++w) {
         unsigned n = wire_bits_len[w];

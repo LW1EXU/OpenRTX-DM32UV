@@ -538,6 +538,84 @@ TEST_CASE("Clean-room D-Star FEC Golay(24,12)/Golay(23,12) and AMBE-2400 vocoder
     REQUIRE(plcEnergy > 100000LL);
 }
 
+TEST_CASE("D-Star voice frames carry the parity bit of the second Golay word", "[dm32uv][dstar][fec]")
+{
+    /* Frames coded by a DVSI chip, from the English announcements of
+     * ircDDBGateway (en_GB.ambe) */
+    static const uint8_t chip[6][DSTAR_VOICE_BYTES] = {
+        { 0x8F, 0x8F, 0xB4, 0x43, 0xE4, 0x84, 0x34, 0x43, 0xE5 },
+        { 0xF3, 0x6E, 0xB2, 0x32, 0x22, 0x81, 0x70, 0x56, 0x15 },
+        { 0x5F, 0x3F, 0xC2, 0xFA, 0xDC, 0xA6, 0xD0, 0x6A, 0xB6 },
+        { 0xB8, 0xFC, 0x86, 0xEA, 0xCE, 0x89, 0x65, 0x28, 0x99 },
+        { 0xDD, 0x83, 0x34, 0x9B, 0x44, 0x00, 0x78, 0x71, 0xB9 },
+        { 0xFE, 0xA4, 0x3A, 0xB3, 0x82, 0x95, 0x24, 0x27, 0x62 },
+    };
+    for (const auto &frame : chip) {
+        uint8_t bits[DSTAR_AMBE_BITS];
+        int errs = -1;
+        REQUIRE(dstar_fec_decode(frame, bits, &errs));
+        REQUIRE(errs == 0);
+
+        bits[24] = 0u; /* our vocoder leaves it at 0 */
+        uint8_t again[DSTAR_VOICE_BYTES];
+        dstar_fec_encode(bits, again);
+        REQUIRE(std::memcmp(again, frame, DSTAR_VOICE_BYTES) == 0);
+    }
+}
+
+TEST_CASE("D-Star repeater callsign puts the module in column 8", "[dm32uv][dstar][rpt]")
+{
+    auto normalize = [](const char *typed) {
+        char out[9];
+        dstar_normalize_repeater(out, typed);
+        return std::string(out);
+    };
+
+    REQUIRE(normalize("LW1EXU B") == "LW1EXU B");
+    REQUIRE(normalize("LW1EXU  B") == "LW1EXU B");
+    REQUIRE(normalize("LU1ABCD B") == "LU1ABCDB");
+    REQUIRE(normalize("LU1ABCDB") == "LU1ABCDB");
+    REQUIRE(normalize("W1AW B") == "W1AW   B");
+    REQUIRE(normalize("LW1EXU") == "LW1EXU");
+    REQUIRE(normalize("LW1EXU  ") == "LW1EXU");
+    REQUIRE(normalize("_") == "");
+    REQUIRE(normalize("  ") == "");
+    REQUIRE(normalize(nullptr) == "");
+
+    /* What goes on air, with and without a typed module */
+    auto onAir = [&](const char *typed) {
+        uint8_t field[8];
+        dstar_format_repeater(field, normalize(typed).c_str(), "N0CALL", 'C');
+        return std::string(reinterpret_cast<char *>(field), 8);
+    };
+    REQUIRE(onAir("LW1EXU  B") == "LW1EXU B");
+    REQUIRE(onAir("W1AW B") == "W1AW   B");
+    REQUIRE(onAir("LW1EXU") == "LW1EXU C");
+}
+
+TEST_CASE("D-Star settings left by an unfinished edit or command are cleaned", "[dm32uv][dstar][rpt]")
+{
+    auto urAfter = [](const char *ur) {
+        settings_t s = default_settings;
+        std::strncpy(s.dstar_urcall, ur, sizeof(s.dstar_urcall) - 1);
+        refl_sanitizeDstarSettings(&s);
+        return std::string(s.dstar_urcall);
+    };
+    REQUIRE(urAfter("REF001CL") == "");
+    REQUIRE(urAfter("       U") == "");
+    REQUIRE(urAfter("_") == "");
+    REQUIRE(urAfter("CQCQCQ  ") == "CQCQCQ  ");
+    REQUIRE(urAfter("/LW1EXUB") == "/LW1EXUB");
+    REQUIRE(urAfter("LW1ABC") == "LW1ABC");
+
+    settings_t s = default_settings;
+    std::strcpy(s.dstar_rpt1, "LW1EXU B");
+    std::strcpy(s.dstar_rpt2, "_");
+    refl_sanitizeDstarSettings(&s);
+    REQUIRE(std::string(s.dstar_rpt1) == "LW1EXU B");
+    REQUIRE(std::string(s.dstar_rpt2) == "");
+}
+
 TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 RF loopback",
           "[dm32uv][dstar][gmsk][v040]")
 {

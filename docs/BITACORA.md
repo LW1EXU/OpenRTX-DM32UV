@@ -251,3 +251,27 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 07:58:12 +0000 | v0.4.6+ | CODE — D-Star: carga de RPT1/RPT2 y campos vacíos
+
+- **Contexto:** `repo:claude/project-thread-9w1dzp@68f9c80 (0 modificados)` | Binario: `369728 B (sha256:b0a13a92c6a7)`
+- **Detalle:** LW1EXU: el hotspot lo escuchaba pero no salía en el reflector; RPT2 tenía '_' porque lo había borrado. Causa: confirmar un campo vacío guardaba el cursor '_', y la cabecera salía con RPT2 '_      G' en lugar de 'LW1EXU G'; MMDVMHost solo pasa a la red si RPT2 es la puerta de enlace. Al cargar RPT2 a mano ya salió en el reflector. Ahora el campo vacío queda vacío, el módulo va siempre a la columna 8, # salta al módulo y al prender se limpian los '_' y los comandos de reflector sin transmitir. Pendiente: el reflector mostró 'OpenBPX DM-;2UV' en vez de 'OpenRTX DM-32UV', un bit cambiado por letra (los tres 0 a 1 en el aire), con BER 0 en el hotspot. El BER de MMDVMHost mide solo la voz; el mensaje no lleva corrección. Causa sin determinar.
+- **Archivos:** ui.c, ui_menu.c, state.c, reflectors.c/.h, dstar_proto.c/.h, dm32uv_dsp_test.cpp
+- **Verificación:** 13/13 pruebas unitarias. C-SKY compila (369 728 B). QEMU 4/4, y carga de LW1EXU # B y de una licencia con dos espacios por el teclado emulado. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar. Repetir transmisiones cortas y largas y comparar el mensaje recibido para ubicar los bits cambiados
+
+## PASO #032 | 2026-12-27 08:12:17 +0000 | v0.4.6+ | CODE — D-Star TX: el BER del 2 % era un bit de paridad que faltaba
+
+- **Contexto:** `repo:claude/project-thread-9w1dzp@c451cf3 (0 modificados)` | Binario: `369800 B (sha256:85b4e1417f5c)`
+- **Detalle:** Registro de MMDVMHost de LW1EXU: el handy da 1,7 y 2,1 % de BER con -47 dBm y el IC-705 0,0 %, pero el texto del handy llega bien las 3 veces. El bit 69 del cuadro (primer bit de c2) es la paridad de c1 con la máscara; el codificador lo dejaba en 0 y MMDVM lo cuenta en 1 de 48 bits. Corregido en dstar_fec_encode. No cambia el audio. Sin explicar: por qué el IC-705 y el reflector no muestran el texto, que el hotspot recibe bien, y las letras cambiadas vistas una vez en el reflector.
+- **Archivos:** dstar_fec.c, dm32uv_dsp_test.cpp
+- **Verificación:** Con el FEC de MMDVMHost: la grabación del banco pasa de 1,12 % a 0,00 % de BER. 2444/2444 cuadros de un chip DVSI (en_GB.ambe) recodificados iguales. 13/13 pruebas unitarias, C-SKY compila. QEMU 4/4. SIN PROBAR en el radio.
+- **Siguiente paso:** Instalar con permiso de LW1EXU y mirar el BER en el hotspot
+
+## PASO #033 | 2026-12-27 08:46:33 +0000 | v0.4.6+ | CAMPO — D-Star TX: barrido de nivel y de frecuencia con el hotspot
+
+- **Contexto:** `repo:claude/project-thread-9w1dzp@fd9fd24 (0 modificados)` | Binario: `369800 B (sha256:85b4e1417f5c)`
+- **Detalle:** LW1EXU, 438.8500, RSSI -47 dBm. BER en MMDVMHost por nivel de muestra (100 = el del firmware): 115 % 0,5; 100 % 0,8; 85 % 1,4; 70 % 3,2. Los seis niveles con el RF_MOD_BIAS de fábrica (62, 55, 50, 45, 35 y 10 %) no se recibieron: ese ajuste no equivale a subir la muestra en la misma proporción; causa sin determinar. Corriendo la frecuencia 300 Hz: +300 Hz 3,0 %; -300 Hz 1,5 %; en la normal, 0,5 y 0,6 % antes del barrido. Conclusión: bajar el nivel empeora, así que la hipótesis de exceso de nivel queda descartada en este rango. El 115 % no se distingue del 100 % en BER (0,5 contra 0,5 a 0,8, una sola pasada); en el mensaje tuvo 3 letras mal de 140 contra 7 de 120. No se cambia el nivel: no se midió la desviación real y subir puede pasarse del ancho de canal. Queda sin resolver alguna letra cambiada en el mensaje, que no lleva corrección de errores.
+- **Archivos:** tests/dstar/barrido-desviacion.patch (solo medición, no va en la versión)
+- **Verificación:** Con la paridad corregida (paso 032) el BER del radio bajó de 1,7 a 2,1 % a 0,5 a 0,6 %. Versión de medición: QEMU 4/4. El firmware de este PR no cambió.
+- **Siguiente paso:** Si se retoma: medir la desviación con un instrumento antes de subir el nivel; repetir 100, 115 y 130 % varias veces con el parche

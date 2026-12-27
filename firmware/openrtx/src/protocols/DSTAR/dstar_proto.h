@@ -116,6 +116,9 @@ void dstar_slow_rx_push(dstar_slow_rx_t *st,
 
 /* Callsign / repeater field formatting helpers */
 void dstar_pad_field(uint8_t *dst, size_t n, const char *src, const char *fallback);
+/* Normalize a typed repeater callsign: whatever the number of spaces before
+ * the module letter, the module ends up in column 8. Blank input gives "". */
+void dstar_normalize_repeater(char out[9], const char *typed);
 void dstar_format_repeater(uint8_t dst[8], const char *configured,
                            const char *fallbackCall, char defaultMod);
 bool dstar_is_gateway_cmd(const char *ur);
