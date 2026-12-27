@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include "core/event.h"
 #include "core/state.h"
+#include "core/reflectors.h"
 #include "core/battery.h"
 #include "hwconfig.h"
 #include "interfaces/platform.h"
@@ -52,6 +53,9 @@ void state_init()
     if (nvm_readSettings(&state.settings) < 0) {
         state.settings = default_settings;
     }
+#ifdef CONFIG_DSTAR
+    refl_sanitizeDstarSettings(&state.settings);
+#endif
 
     /*
      * Try loading VFO configuration from nonvolatile memory and default to sane

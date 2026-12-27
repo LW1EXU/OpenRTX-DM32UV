@@ -611,11 +611,15 @@ int _ui_getDstarValueName(char *buf, uint8_t max_len, uint8_t index)
             break;
         case DSTAR_RPT1:
             sniprintf(buf, max_len, "%s", last_state.settings.dstar_rpt1[0]
-                                          ? last_state.settings.dstar_rpt1 : "DIRECT");
+                                          ? last_state.settings.dstar_rpt1
+                                          : (last_state.settings.dstar_rpt2[0]
+                                             ? "Auto" : "DIRECT"));
             break;
         case DSTAR_RPT2:
             sniprintf(buf, max_len, "%s", last_state.settings.dstar_rpt2[0]
-                                          ? last_state.settings.dstar_rpt2 : "DIRECT");
+                                          ? last_state.settings.dstar_rpt2
+                                          : (last_state.settings.dstar_rpt1[0]
+                                             ? "Auto" : "DIRECT"));
             break;
         case DSTAR_SUFFIX:
             sniprintf(buf, max_len, "%s", last_state.settings.dstar_suffix);
@@ -1327,6 +1331,26 @@ void _ui_drawSettingsDstar(ui_state_t* ui_state)
             gfx_printLine(1, 1, layout.top_h, CONFIG_SCREEN_HEIGHT - layout.bottom_h,
                           layout.horizontal_pad, layout.message_font,
                           TEXT_ALIGN_CENTER, color_white, ui_state->new_message);
+        }
+        else if((ui_state->menu_selected == DSTAR_RPT1) ||
+                (ui_state->menu_selected == DSTAR_RPT2))
+        {
+            // Show the spaces, otherwise the module column can't be told
+            char typed[sizeof(ui_state->new_callsign)];
+            strncpy(typed, ui_state->new_callsign, sizeof(typed) - 1);
+            typed[sizeof(typed) - 1] = '\0';
+            for(char *c = typed; *c != '\0'; c++)
+            {
+                if(*c == ' ')
+                    *c = '_';
+            }
+
+            gfx_printLine(1, 1, layout.top_h, CONFIG_SCREEN_HEIGHT - layout.bottom_h,
+                          layout.horizontal_pad, layout.input_font,
+                          TEXT_ALIGN_CENTER, color_white, typed);
+            gfx_printLine(4, 4, layout.top_h, CONFIG_SCREEN_HEIGHT - layout.bottom_h,
+                          layout.horizontal_pad, layout.menu_font,
+                          TEXT_ALIGN_LEFT, color_white, "#: module");
         }
         else
         {

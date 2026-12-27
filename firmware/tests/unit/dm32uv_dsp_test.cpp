@@ -538,6 +538,59 @@ TEST_CASE("Clean-room D-Star FEC Golay(24,12)/Golay(23,12) and AMBE-2400 vocoder
     REQUIRE(plcEnergy > 100000LL);
 }
 
+TEST_CASE("D-Star repeater callsign puts the module in column 8", "[dm32uv][dstar][rpt]")
+{
+    auto normalize = [](const char *typed) {
+        char out[9];
+        dstar_normalize_repeater(out, typed);
+        return std::string(out);
+    };
+
+    REQUIRE(normalize("LW1EXU B") == "LW1EXU B");
+    REQUIRE(normalize("LW1EXU  B") == "LW1EXU B");
+    REQUIRE(normalize("LU1ABCD B") == "LU1ABCDB");
+    REQUIRE(normalize("LU1ABCDB") == "LU1ABCDB");
+    REQUIRE(normalize("W1AW B") == "W1AW   B");
+    REQUIRE(normalize("LW1EXU") == "LW1EXU");
+    REQUIRE(normalize("LW1EXU  ") == "LW1EXU");
+    REQUIRE(normalize("_") == "");
+    REQUIRE(normalize("  ") == "");
+    REQUIRE(normalize(nullptr) == "");
+
+    /* What goes on air, with and without a typed module */
+    auto onAir = [&](const char *typed) {
+        uint8_t field[8];
+        dstar_format_repeater(field, normalize(typed).c_str(), "N0CALL", 'C');
+        return std::string(reinterpret_cast<char *>(field), 8);
+    };
+    REQUIRE(onAir("LW1EXU  B") == "LW1EXU B");
+    REQUIRE(onAir("W1AW B") == "W1AW   B");
+    REQUIRE(onAir("LW1EXU") == "LW1EXU C");
+}
+
+TEST_CASE("D-Star settings left by an unfinished edit or command are cleaned", "[dm32uv][dstar][rpt]")
+{
+    auto urAfter = [](const char *ur) {
+        settings_t s = default_settings;
+        std::strncpy(s.dstar_urcall, ur, sizeof(s.dstar_urcall) - 1);
+        refl_sanitizeDstarSettings(&s);
+        return std::string(s.dstar_urcall);
+    };
+    REQUIRE(urAfter("REF001CL") == "");
+    REQUIRE(urAfter("       U") == "");
+    REQUIRE(urAfter("_") == "");
+    REQUIRE(urAfter("CQCQCQ  ") == "CQCQCQ  ");
+    REQUIRE(urAfter("/LW1EXUB") == "/LW1EXUB");
+    REQUIRE(urAfter("LW1ABC") == "LW1ABC");
+
+    settings_t s = default_settings;
+    std::strcpy(s.dstar_rpt1, "LW1EXU B");
+    std::strcpy(s.dstar_rpt2, "_");
+    refl_sanitizeDstarSettings(&s);
+    REQUIRE(std::string(s.dstar_rpt1) == "LW1EXU B");
+    REQUIRE(std::string(s.dstar_rpt2) == "");
+}
+
 TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 RF loopback",
           "[dm32uv][dstar][gmsk][v040]")
 {

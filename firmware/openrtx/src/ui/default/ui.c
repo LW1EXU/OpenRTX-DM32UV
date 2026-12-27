@@ -70,6 +70,9 @@
 #include "core/beeps.h"
 #include "core/reflectors.h"
 #include "protocols/APRS/aprs.h"
+#ifdef CONFIG_DSTAR
+#include "dstar_proto.h"
+#endif
 
 /* UI main screen functions, their implementation is in "ui_main.c" */
 extern void _ui_drawMainBackground();
@@ -1483,6 +1486,25 @@ static void _ui_textInputKeypad(char *buf, uint8_t max_len, kbd_msg_t msg,
     ui_state.input_number = num_key;
     ui_state.last_keypress = now;
 }
+
+#ifdef CONFIG_DSTAR
+// Fill with spaces (or cut) so that the next character typed lands on 'column',
+// counted from 0. Does nothing while the field is empty.
+static void _ui_textInputSkipTo(char *buf, uint8_t column)
+{
+    if((ui_state.last_keypress == 0) || (column == 0))
+        return;
+
+    for(uint8_t i = ui_state.input_position + 1; i < column; i++)
+        buf[i] = ' ';
+
+    buf[column] = '\0';
+    ui_state.input_position = column - 1;
+    ui_state.input_set = 0;
+    // No key matches this one: the next press always starts a new character
+    ui_state.input_number = 0xFF;
+}
+#endif
 
 static void _ui_textInputConfirm(char *buf)
 {
@@ -3363,10 +3385,18 @@ void ui_updateFSM(bool *sync_rtx)
                     }
                     else
                     {
-                        uint8_t maxLen = (ui_state.menu_selected == DSTAR_SUFFIX) ? 4 : 8;
+                        bool isRpt = (ui_state.menu_selected == DSTAR_RPT1) ||
+                                     (ui_state.menu_selected == DSTAR_RPT2);
+                        // One extra column in RPT fields, so that a module typed
+                        // after two spaces fits: it is moved to column 8 on confirm.
+                        uint8_t maxLen = (ui_state.menu_selected == DSTAR_SUFFIX) ? 4
+                                       : (isRpt ? 9 : 8);
                         if(msg.keys & KEY_ENTER)
                         {
                             _ui_textInputConfirm(ui_state.new_callsign);
+                            // Nothing typed: blank the field, don't store the cursor
+                            if(ui_state.new_callsign[0] == '_')
+                                ui_state.new_callsign[0] = '\0';
                             switch(ui_state.menu_selected)
                             {
                                 case DSTAR_CALLSIGN:
@@ -3378,12 +3408,12 @@ void ui_updateFSM(bool *sync_rtx)
                                     state.settings.dstar_urcall[8] = '\0';
                                     break;
                                 case DSTAR_RPT1:
-                                    strncpy(state.settings.dstar_rpt1, ui_state.new_callsign, 8);
-                                    state.settings.dstar_rpt1[8] = '\0';
+                                    dstar_normalize_repeater(state.settings.dstar_rpt1,
+                                                             ui_state.new_callsign);
                                     break;
                                 case DSTAR_RPT2:
-                                    strncpy(state.settings.dstar_rpt2, ui_state.new_callsign, 8);
-                                    state.settings.dstar_rpt2[8] = '\0';
+                                    dstar_normalize_repeater(state.settings.dstar_rpt2,
+                                                             ui_state.new_callsign);
                                     break;
                                 case DSTAR_SUFFIX:
                                     strncpy(state.settings.dstar_suffix, ui_state.new_callsign, 4);
@@ -3400,6 +3430,10 @@ void ui_updateFSM(bool *sync_rtx)
                                 msg.keys & KEY_LEFT || msg.keys & KEY_RIGHT)
                         {
                             _ui_textInputDel(ui_state.new_callsign);
+                        }
+                        else if(isRpt && (msg.keys & KEY_HASH))
+                        {
+                            _ui_textInputSkipTo(ui_state.new_callsign, 7);
                         }
                         else if(input_isCharPressed(msg))
                         {

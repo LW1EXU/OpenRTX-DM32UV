@@ -46,8 +46,9 @@ Mantené **SK1** alrededor de un segundo: el menú queda fijo. Apretá **SK1** d
 
 **M17.** Apretá `#`, elegí el reflector y confirmá con la tecla verde en `Apply`.
 
-**D-Star.** Cargá `RPT1` y `RPT2` en `Settings → D-STAR` si salís por una repetidora. Los reflectores se manejan con `#`,
-igual que en M17.
+**D-Star.** Cargá `RPT1` y `RPT2` en `Settings → D-STAR` si salís por una repetidora o un hotspot:
+escribí la licencia, apretá `#` y poné la letra del módulo (`LW1EXU`, `#`, `B`). Si dejás vacío `RPT2`, dice `Auto` y sale
+tu `Callsign` con `G`. En la pantalla principal, los reflectores se manejan con `#`, igual que en M17.
 
 **APRS.** Funciona sobre FM. Las estaciones recibidas están en `Menu → APRS`. Las balizas salen a mano (`*` en el menú de
 macros), por tiempo (`Interval`) o según el movimiento (`SmartBcn`).

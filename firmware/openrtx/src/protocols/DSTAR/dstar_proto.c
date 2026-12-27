@@ -362,6 +362,40 @@ void dstar_pad_field(uint8_t *dst, size_t n, const char *src, const char *fallba
     }
 }
 
+void dstar_normalize_repeater(char out[9], const char *typed)
+{
+    memset(out, 0, 9u);
+    if (typed == NULL)
+        return;
+
+    /* '_' is the empty-field cursor of the text editor */
+    while (*typed == ' ' || *typed == '_')
+        typed++;
+
+    size_t len = strlen(typed);
+    while (len > 0u && typed[len - 1u] == ' ')
+        len--;
+
+    if (len >= 3u && typed[len - 2u] == ' ') {
+        char mod = typed[len - 1u];
+        if (mod >= 'a' && mod <= 'z')
+            mod = (char)(mod - 'a' + 'A');
+        if (mod >= 'A' && mod <= 'Z') {
+            size_t callLen = len - 1u;
+            while (callLen > 0u && typed[callLen - 1u] == ' ')
+                callLen--;
+            if (callLen > 7u)
+                callLen = 7u;
+            memset(out, ' ', 7u);
+            memcpy(out, typed, callLen);
+            out[7] = mod;
+            return;
+        }
+    }
+
+    memcpy(out, typed, (len > 8u) ? 8u : len);
+}
+
 void dstar_format_repeater(uint8_t dst[8], const char *configured,
                            const char *fallbackCall, char defaultMod)
 {
