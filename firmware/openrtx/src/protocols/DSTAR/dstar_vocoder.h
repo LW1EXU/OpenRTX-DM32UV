@@ -67,6 +67,8 @@ typedef struct {
     /* Decoder synthesizer state */
     dstar_mbe_params_t prevDec;
     uint32_t phase[DSTAR_MAX_HARM];
+    int32_t  noiseTail[DSTAR_PCM_FRAME]; /* Q2 */
+    int16_t  decGain;     /* output gain against clipping, Q14 */
     uint32_t noiseRng;
     uint8_t  plcCount;
 } dstar_vocoder_t;

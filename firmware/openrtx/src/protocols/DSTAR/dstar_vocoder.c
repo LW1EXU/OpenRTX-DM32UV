@@ -12,6 +12,7 @@
 #include "dstar_enc_tables.h"
 #include "dstar_pitch_tables.h"
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define Q11            2048
@@ -20,6 +21,8 @@
  * the number of harmonics, the prediction and the gain. The numbers are the ones
  * VA3BPF measured on an IC-705 (OpenDMR issue 760); no OpenDMR code is used. */
 #define PREDICT_Q15    26214  /* 0.80 in Q15: share of the last frame's spectrum */
+
+#define DEC_NOISE_Q11  25600 /* level of the shaped noise, see dec_noise() */
 
 /* Encoder analysis */
 #define ENC_FIT_BINS   128    /* pitch refinement looks at harmonics up to 2 kHz */
@@ -289,6 +292,11 @@ void dstar_vocoder_init(dstar_vocoder_t *v)
 {
     memset(v, 0, sizeof(*v));
     v->noiseRng = 0x12345678u;
+    v->decGain = 16384;
+    for (unsigned l = 0; l < DSTAR_MAX_HARM; ++l) {
+        v->noiseRng = v->noiseRng * 1664525u + 1013904223u;
+        v->phase[l] = v->noiseRng;
+    }
 }
 
 /* --- Encoder ---------------------------------------------------------------
@@ -941,79 +949,235 @@ static bool dequantize_frame(dstar_vocoder_t *v,
     return true;
 }
 
+/* Sharpen the formants the way IMBE decoders do (TIA-102.BABA, spectral
+ * amplitude enhancement): harmonics above L/8 are weighted by how far they stand
+ * from the envelope of the first two autocorrelation terms, keeping the energy. */
+static void dec_enhance(dstar_mbe_params_t *p)
+{
+    unsigned L = p->L;
+    int32_t top = INT32_MIN;
+    int16_t cs[DSTAR_MAX_HARM];
+    uint32_t r0 = 0u, after = 0u;
+    int32_t r1 = 0;
+
+    for (unsigned l = 0; l < L; ++l)
+        if (p->logAmp[l] > top) top = p->logAmp[l];
+    for (unsigned l = 0; l < L; ++l) {
+        int32_t m = fast_exp2_q11(p->logAmp[l] - top + 12 * Q11); /* up to 4096 */
+        uint32_t e = (uint32_t)(m * m) >> 4;
+        cs[l] = cos_q32(p->w0 * (l + 1u));
+        r0 += e;
+        r1 += ((int32_t)(e >> 6) * cs[l]) >> 9;
+    }
+    if (r0 == 0u)
+        return;
+    int32_t rho = (int32_t)(((int64_t)r1 * 16384) / (int64_t)r0); /* Q14 */
+    int32_t sq = (rho * rho) >> 14;
+    int32_t rest = 16384 - sq;
+    if (rest < 16) rest = 16;
+    /* log2(0.96 pi / (w0 (1 - rho^2))), w0 = 2 pi f0: 0.48 / (f0 (1 - rho^2)) */
+    int32_t base = -2169 - (fast_log2_q11(p->w0) - 32 * Q11) - (fast_log2_q11((uint32_t)rest) - 14 * Q11)
+                 - (fast_log2_q11(r0) - 20 * Q11);
+    for (unsigned l = 0; l < L; ++l) {
+        if (8u * (l + 1u) > L) {
+            int32_t near = 16384 + sq - ((rho * cs[l]) >> 14); /* 1 + rho^2 - 2 rho cos, Q14 */
+            if (near < 1) near = 1;
+            int32_t w = (2 * (p->logAmp[l] - top) + base
+                       + fast_log2_q11((uint32_t)near) - 14 * Q11) >> 2;
+            p->logAmp[l] = sat16(p->logAmp[l] + clamp32(w, -Q11, 539)); /* 0.5 to 1.2 */
+        }
+        int32_t m = fast_exp2_q11(p->logAmp[l] - top + 12 * Q11);
+        after += (uint32_t)(m * m) >> 4;
+    }
+    int32_t fix = (fast_log2_q11(r0) - fast_log2_q11(after)) >> 1;
+    for (unsigned l = 0; l < L; ++l)
+        p->logAmp[l] = sat16(p->logAmp[l] + fix);
+}
+
+/* A frame's hand-over to the next: nothing up to DEC_FADE_AT, then a ramp */
+#define DEC_FADE_AT  40u
+#define DEC_FADE_LEN 80u
+
+/* Amplitude from its log2, Q2 */
+static int32_t dec_amp(int32_t logAmp)
+{
+    int32_t a = fast_exp2_q11(logAmp + 2 * Q11);
+    return (a > 32000 * 4) ? 32000 * 4 : a;
+}
+
+/* One harmonic of constant frequency over samples from..to, faded in or out */
+static void dec_tone(int32_t *acc, uint32_t ph, uint32_t step, int32_t amp, bool fadeIn)
+{
+    unsigned from = fadeIn ? DEC_FADE_AT : 0u;
+    unsigned to = fadeIn ? DSTAR_PCM_FRAME : DEC_FADE_AT + DEC_FADE_LEN;
+    int32_t slope = (amp * 128) / (int32_t)DEC_FADE_LEN; /* amp Q2, slope Q9 */
+    int32_t a = fadeIn ? 0 : amp * 128;
+    ph += step * from + (step >> 1);
+    for (unsigned n = from; n < to; ++n, ph += step) {
+        if (n >= DEC_FADE_AT && n < DEC_FADE_AT + DEC_FADE_LEN)
+            a += fadeIn ? slope : -slope;
+        acc[n] += ((a >> 7) * (cos_q32(ph) >> 1)) >> 14;
+    }
+}
+
+/* The unvoiced harmonics: white noise shaped in frequency, 320 samples that
+ * overlap with the previous frame's. acc in Q2. */
+static void dec_noise(dstar_vocoder_t *v, const dstar_mbe_params_t *p, int32_t *acc)
+{
+    int32_t z[512], top = INT32_MIN;
+    for (unsigned l = 0; l < p->L; ++l)
+        if (!p->voicing[l] && p->logAmp[l] > top) top = p->logAmp[l];
+    bool any = (top != INT32_MIN);
+
+    if (any) {
+        /* Random spectrum: re, im of bins 0..255, 15.625 Hz each */
+        memset(z, 0, sizeof(z));
+        uint32_t pos = 1u << 31; /* bin / harmonic spacing + 1/2, Q32 below idx */
+        uint32_t spacing = p->w0 >> 11; /* bins per harmonic, Q12 */
+        uint32_t inc = (uint32_t)((UINT64_C(1) << 44) / spacing);
+        unsigned idx = 0u;
+        for (unsigned k = 0u; k < 256u; ++k) {
+            if (k > 0u) {
+                uint32_t old = pos;
+                pos += inc;
+                if (pos < old) idx++;
+            }
+            if (idx > p->L)
+                break;
+            if (idx == 0u || p->voicing[idx - 1u])
+                continue;
+            int32_t m = fast_exp2_q11(p->logAmp[idx - 1u] - top + 9 * Q11);
+            for (unsigned c = 0u; c < 2u; ++c) {
+                /* four uniform bytes: close enough to a Gaussian, sigma 148 */
+                v->noiseRng = v->noiseRng * 1664525u + 1013904223u;
+                uint32_t r = v->noiseRng ^ (v->noiseRng >> 15);
+                int32_t g = (int32_t)((r & 255u) + ((r >> 8) & 255u) + ((r >> 16) & 255u) + (r >> 24)) - 510;
+                z[2u * k + c] = (m * g) >> 4;
+            }
+        }
+        /* Two real sequences in one: 512 real samples from 256 complex points */
+        z[1] = z[0] = 0;
+        for (unsigned k = 1u; k <= 128u; ++k) {
+            unsigned m = 256u - k;
+            int32_t ar = z[2u * k], ai = z[2u * k + 1u], br = z[2u * m], bi = z[2u * m + 1u];
+            int32_t er = (ar + br) >> 1, ei = (ai - bi) >> 1;
+            int32_t dr = (ar - br) >> 1, di = (ai + bi) >> 1;
+            int32_t wr = enc_sin(k + 128u), wi = -enc_sin(k);
+            int32_t or_ = mul_r15(dr, wr) - mul_r15(di, wi);
+            int32_t oi = mul_r15(dr, wi) + mul_r15(di, wr);
+            z[2u * k] = er - oi;
+            z[2u * k + 1u] = ei + or_;
+            z[2u * m] = er + oi;
+            z[2u * m + 1u] = or_ - ei;
+        }
+        int sh = cfft256(z);
+        /* Bin level: 0.77 M / sqrt(spacing), sigma 148 * 2^9 / 2^4, output Q2 */
+        int32_t lg = top + 2 * Q11 + sh * Q11 - DEC_NOISE_Q11 - ((fast_log2_q11(spacing) - 12 * Q11) >> 1);
+        int32_t g = fast_exp2_q11(lg + 12 * Q11);
+        for (unsigned n = 0u; n < 2u * DSTAR_PCM_FRAME; ++n)
+            z[n] = clamp32((int32_t)(((int64_t)z[n] * g) >> 12), -(1 << 18), 1 << 18);
+    }
+
+    /* Power-complementary fades */
+    for (unsigned n = 0u; n < DSTAR_PCM_FRAME; ++n) {
+        int32_t up = (n < DEC_FADE_AT) ? 0 : 32767, dn = 32767 - up;
+        if (n >= DEC_FADE_AT && n < DEC_FADE_AT + DEC_FADE_LEN) {
+            uint32_t a = ((2u * (n - DEC_FADE_AT) + 1u) * (UINT32_C(1) << 30)) / (2u * DEC_FADE_LEN);
+            dn = cos_q32(a);
+            up = cos_q32(a - (UINT32_C(1) << 30));
+        }
+        acc[n] += v->noiseTail[n];
+        if (any)
+            acc[n] += mul_q15(z[n], (int16_t)up);
+        v->noiseTail[n] = any ? mul_q15(z[n + DSTAR_PCM_FRAME], (int16_t)dn) : 0;
+    }
+}
+
 void dstar_vocoder_decode(dstar_vocoder_t *v,
                           const uint8_t bits[DSTAR_AMBE_BITS],
                           int16_t pcm[DSTAR_PCM_FRAME])
 {
     dstar_mbe_params_t cur;
+    dstar_mbe_params_t *prev = &v->prevDec;
     bool silence = false;
     bool valid = (bits != NULL) && dequantize_frame(v, bits, &cur, &silence);
 
-    if (!valid) {
-        /* Smooth Packet Loss Concealment: repeat previous frame with gentle decay */
-        v->plcCount++;
-        if (v->plcCount > 6u || v->prevDec.L == 0u) {
-            memset(pcm, 0, DSTAR_PCM_FRAME * sizeof(int16_t));
-            v->prevDec.L = 0u;
-            v->decL = 0u;
-            return;
-        }
-        cur = v->prevDec;
-        for (unsigned l = 0; l < cur.L; ++l)
-            cur.logAmp[l] = (int16_t)(cur.logAmp[l] - (Q11 / 3)); /* ~-2 dB/frame */
-    } else {
+    if (valid) {
         v->plcCount = 0u;
-        if (silence) {
-            memset(pcm, 0, DSTAR_PCM_FRAME * sizeof(int16_t));
-            v->prevDec.L = 0u;
-            return;
+        if (!silence)
+            dec_enhance(&cur);
+    } else {
+        /* Smooth Packet Loss Concealment: repeat previous frame with gentle decay */
+        if (v->plcCount < 255u)
+            v->plcCount++;
+        cur = *prev;
+        if (v->plcCount > 6u) {
+            cur.L = 0u;
+            v->decL = 0u;
         }
+        for (unsigned l = 0; l < cur.L; ++l)
+            cur.logAmp[l] = sat16(cur.logAmp[l] - (Q11 / 3)); /* ~-2 dB/frame */
     }
+    if (cur.L == 0u) /* silence: what was sounding fades out */
+        cur.w0 = prev->w0;
+    if (prev->L == 0u)
+        prev->w0 = cur.w0;
 
-    int32_t acc[DSTAR_PCM_FRAME];
+    int32_t acc[DSTAR_PCM_FRAME]; /* Q2 */
     memset(acc, 0, sizeof(acc));
 
-    /* Synthesize voiced harmonics (phase-continuous oscillators) and unvoiced
-     * harmonics (phase-randomized oscillators with slight pitch jitter). */
-    for (unsigned l = 0; l < cur.L; ++l) {
-        int32_t ampTarget = fast_exp2_q11(cur.logAmp[l]);
-        if (ampTarget > 14000) ampTarget = 14000;
-
-        int32_t ampStart = ampTarget;
-        if (l < v->prevDec.L) {
-            ampStart = fast_exp2_q11(v->prevDec.logAmp[l]);
-            if (ampStart > 14000) ampStart = 14000;
+    /* Voiced harmonics. All phases advance with the mean pitch of both frames,
+     * sounding or not, and each has a fixed offset: without it the harmonics
+     * peak together once a period and the voice buzzes. */
+    bool steady = (uint32_t)abs((int32_t)(cur.w0 - prev->w0)) < cur.w0 / 10u;
+    uint32_t mean = prev->w0 + ((int32_t)(cur.w0 - prev->w0) >> 1);
+    unsigned top = (cur.L > prev->L) ? cur.L : prev->L;
+    for (unsigned l = 0; l < DSTAR_MAX_HARM; ++l) {
+        uint32_t from = v->phase[l];
+        uint32_t to = from + mean * (l + 1u) * DSTAR_PCM_FRAME;
+        v->phase[l] = to;
+        if (l >= top)
+            continue;
+        bool was = (l < prev->L) && prev->voicing[l], is = (l < cur.L) && cur.voicing[l];
+        int32_t a0 = was ? dec_amp(prev->logAmp[l]) : 0, a1 = is ? dec_amp(cur.logAmp[l]) : 0;
+        uint32_t s0 = prev->w0 * (l + 1u), s1 = cur.w0 * (l + 1u);
+        if (was && is && steady && l < 7u) {
+            /* one oscillator gliding in amplitude and frequency */
+            int32_t bend = (int32_t)(s1 - s0) / (int32_t)DSTAR_PCM_FRAME;
+            int32_t aStep = ((a1 - a0) * 128) / (int32_t)DSTAR_PCM_FRAME, a = a0 * 128;
+            uint32_t ph = from + (s0 >> 1), st = s0 + (uint32_t)(bend / 2);
+            for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
+                acc[n] += ((a >> 7) * (cos_q32(ph) >> 1)) >> 14;
+                ph += st;
+                st += (uint32_t)bend;
+                a += aStep;
+            }
         } else {
-            ampStart = 0;
+            if (was) dec_tone(acc, from, s0, a0, false);
+            if (is)  dec_tone(acc, to - s1 * DSTAR_PCM_FRAME, s1, a1, true);
         }
-
-        uint32_t step = cur.w0 * (l + 1u);
-        uint32_t ph = v->phase[l];
-        if (!cur.voicing[l]) {
-            /* Unvoiced: randomize starting phase and slight frequency jitter
-             * to produce natural band-shaped consonant noise */
-            v->noiseRng = v->noiseRng * 1664525u + 1013904223u;
-            ph = v->noiseRng;
-            step += (uint32_t)((int32_t)(v->noiseRng >> 24) - 128) * 65536u;
-            ampTarget = (ampTarget * 5) >> 3;
-            ampStart  = (ampStart  * 5) >> 3;
-        }
-
-        int32_t ampStepQ8 = ((ampTarget - ampStart) * 256) / (int32_t)DSTAR_PCM_FRAME;
-        int32_t ampQ8 = ampStart * 256;
-
-        for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
-            int32_t amp = ampQ8 >> 8;
-            acc[n] += (amp * (int32_t)cos_q32(ph)) >> 15;
-            ph += step;
-            ampQ8 += ampStepQ8;
-        }
-        v->phase[l] = ph;
     }
 
-    /* Soft-knee limiter for clean headroom with zero hard clipping */
+    dec_noise(v, &cur, acc);
+
+    /* Loud speech is turned down as a whole, quickly, and comes back slowly.
+     * The soft knee is left for what gets through in the meantime. */
+    int32_t peak = 1;
     for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
-        int32_t s = acc[n];
+        acc[n] >>= 2;
+        int32_t m = (acc[n] < 0) ? -acc[n] : acc[n];
+        if (m > peak) peak = m;
+    }
+    int32_t gain0 = v->decGain, gain1 = gain0 + (gain0 >> 6);
+    if (gain1 > 16384) gain1 = 16384;
+    if (peak > 24000) {
+        int32_t most = (24000 * 16384) / peak;
+        if (gain1 > most) gain1 = most;
+    }
+    v->decGain = (int16_t)gain1;
+    for (unsigned n = 0; n < DSTAR_PCM_FRAME; ++n) {
+        int32_t g = (n < 32u) ? gain0 + (gain1 - gain0) * (int32_t)n / 32 : gain1; /* Q14 */
+        int32_t s = (int32_t)(((int64_t)acc[n] * g) >> 14);
         if (s > 24000) {
             s = 24000 + ((s - 24000) >> 2);
             if (s > 31500) s = 31500;

@@ -26,6 +26,8 @@ typedef struct {
     void (*onCallEnd)(void *ctx);
 } dstar_gmsk_cb_t;
 
+#define DSTAR_RX_LPF_TAPS 9u
+
 typedef enum {
     DSTAR_RX_SEARCH = 0,
     DSTAR_RX_HEADER,
@@ -41,6 +43,8 @@ typedef struct {
     /* Baseband DC / envelope tracker and cubic interpolation history */
     int32_t dcEst;
     int32_t ampEst;
+    int16_t lpf[DSTAR_RX_LPF_TAPS]; /* newest input samples, circular */
+    uint8_t lpfAt;
     int16_t hist[4];
     uint8_t histFill;
 
