@@ -291,3 +291,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** gps.c, tests/unit/aprs_smart.cpp
 - **Verificación:** Prueba unitaria del apagado; el corte a los 10 s se comprobó con una prueba temporal. Resultado completo en el PR. SIN PROBAR en el radio.
 - **Siguiente paso:** Instalar con permiso de LW1EXU y probar en movimiento
+
+## PASO #032 | 2026-12-27 08:02:12 +0000 | v0.4.6+ | CODE — Avisos sonoros de TOT y BCL que no sonaban
+
+- **Contexto:** `repo:claude/project-thread-kn9swr@4662b3a (3 modificados)` | Binario: `370400 B (sha256:1016af872e4d)`
+- **Detalle:** TOT: se tocaba con opStatus todavía en TX y la función salía sin sonar; ahora suena al terminar la transmisión. BCL: la ruta PRIO_BEEP se rechazaba contra el audio de recepción; en FM ahora usa PRIO_PROMPT, que lo suspende 60 ms. En D-Star y M17 el BCL sigue mudo con audio abierto: suspender esa ruta corta el decodificador.
+- **Archivos:** rtx.cpp, dm32uv_stubs.c
+- **Verificación:** Leído en el código; 13/13 unitarias, C-SKY, QEMU 4/4. SIN PROBAR en el radio
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y probar pitidos, TOT y BCL

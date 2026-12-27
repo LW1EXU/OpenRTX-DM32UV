@@ -40,6 +40,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - **D-Star, reflectores:** un comando elegido y no transmitido antes de apagar ya no queda fijo en `URCALL`.
 - **D-Star, menú:** si se carga un solo `RPT`, el otro dice `Auto`, que es lo que se transmite, y no `DIRECT`.
 
+### Corregido
+
+- **Avisos sonoros de `TOT` y `BCL`:** no sonaban nunca. El de `TOT` suena al cortarse la transmisión y el de `BCL`, por ahora,
+  solo en FM. Falta probarlos en el radio.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

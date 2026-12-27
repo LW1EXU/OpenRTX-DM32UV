@@ -35,7 +35,7 @@ typedef struct {
 
 /* Plays the notes without closing the audio path between them. With checkPtt,
  * PTT stops the sequence at the next note. */
-static void playNotes(const note_t *notes, size_t count,
+static void playNotes(const note_t *notes, size_t count, enum AudioPriority prio,
                       bool checkSquelch, bool checkPtt)
 {
     if (codec_running() || (rtx_getCurrentStatus().opStatus == TX))
@@ -45,7 +45,7 @@ static void playNotes(const note_t *notes, size_t count,
     if (checkSquelch && rtx_rxSquelchOpen())
         return;
 
-    pathId p = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_BEEP);
+    pathId p = audioPath_request(SOURCE_MCU, SINK_SPK, prio);
     if (audioPath_getStatus(p) != PATH_OPEN)
         return;
 
@@ -96,7 +96,7 @@ static void playToneRaw(uint16_t freqHz, uint16_t durationMs,
     if (freqHz < 200u || durationMs == 0u)
         return;
     const note_t note = { freqHz, durationMs };
-    playNotes(&note, 1u, checkSquelch, checkPtt);
+    playNotes(&note, 1u, PRIO_BEEP, checkSquelch, checkPtt);
 }
 
 static void playShortBeep(uint16_t freqHz, uint16_t durationMs)
@@ -114,7 +114,12 @@ void dm32uv_playRogerBeep(void)
 
 void dm32uv_playAlertBeep(void)
 {
-    playToneRaw(600u, 60u, false, false);
+    /* In FM it cuts in over the received audio. The D-Star and M17 decoders
+     * stop if their audio path is suspended, so there it only plays when the
+     * speaker is free. */
+    const note_t note = { 600u, 60u };
+    bool fm = (rtx_getCurrentStatus().opMode == OPMODE_FM);
+    playNotes(&note, 1u, fm ? PRIO_PROMPT : PRIO_BEEP, false, false);
 }
 
 /* D-Star standby beep (dstar_beep_t), run by rtx_thread. Icom's manuals give
@@ -128,9 +133,9 @@ void dm32uv_playStandbyBeep(uint8_t beep)
                                      { 2000u, 50u }, { 1500u, 50u } };
 
     switch (beep) {
-        case DSTAR_BEEP_NORMAL: playNotes(normal, 1u, false, true); break;
-        case DSTAR_BEEP_HIGH:   playNotes(high, 1u, false, true);   break;
-        case DSTAR_BEEP_ALARM:  playNotes(alarm, 6u, false, true);  break;
+        case DSTAR_BEEP_NORMAL: playNotes(normal, 1u, PRIO_BEEP, false, true); break;
+        case DSTAR_BEEP_HIGH:   playNotes(high, 1u, PRIO_BEEP, false, true);   break;
+        case DSTAR_BEEP_ALARM:  playNotes(alarm, 6u, PRIO_BEEP, false, true);  break;
         default: break;
     }
 }
