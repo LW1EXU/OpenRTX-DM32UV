@@ -1509,6 +1509,10 @@ static void _ui_textInputSkipTo(char *buf, uint8_t column)
 
 static void _ui_textInputConfirm(char *buf)
 {
+    // Nothing typed: drop the cursor placeholder, or it is saved as text
+    if((ui_state.last_keypress == 0) && (buf[0] == '_'))
+        buf[0] = '\0';
+
     buf[ui_state.input_position + 1] = '\0';
 }
 
@@ -2463,6 +2467,9 @@ void ui_updateFSM(bool *sync_rtx)
                 else if (msg.keys & KEY_DOWN || msg.keys & KNOB_RIGHT)
                     _ui_menuDown(4u);
                 else if (msg.keys & KEY_ENTER || msg.keys & KEY_RIGHT) {
+                    /* Replacing the loaded TLEs takes a long press */
+                    if ((ui_state.menu_selected == 3u) && !msg.long_press)
+                        break;
                     ui_sat_cycleSetting(ui_state.menu_selected);
                     satCfgDirty = true;
                     vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
@@ -3098,8 +3105,10 @@ void ui_updateFSM(bool *sync_rtx)
                             if(msg.keys & KEY_ENTER)
                             {
                                 _ui_textInputConfirm(ui_state.new_callsign);
-                                // Save selected callsign and disable input mode
-                                strncpy(state.settings.callsign, ui_state.new_callsign, 10);
+                                // Save selected callsign and disable input mode.
+                                // An empty one would transmit unidentified: keep the old.
+                                if(ui_state.new_callsign[0] != '\0')
+                                    strncpy(state.settings.callsign, ui_state.new_callsign, 10);
                                 ui_state.edit_mode = false;
                                 vp_announceBuffer(&currentLanguage->callsign,
                                                   false, true, state.settings.callsign);
@@ -3401,6 +3410,8 @@ void ui_updateFSM(bool *sync_rtx)
                             switch(ui_state.menu_selected)
                             {
                                 case DSTAR_CALLSIGN:
+                                    if(ui_state.new_callsign[0] == '\0')
+                                        break;
                                     strncpy(state.settings.callsign, ui_state.new_callsign, 9);
                                     state.settings.callsign[9] = '\0';
                                     break;

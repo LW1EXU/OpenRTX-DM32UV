@@ -45,6 +45,23 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - **Avisos sonoros de `TOT` y `BCL`:** no sonaban nunca. El de `TOT` suena al cortarse la transmisión y el de `BCL`, por ahora,
   solo en FM. Falta probarlos en el radio.
 
+### Corregido
+
+- **M17:** el receptor quedaba apagado al apretar el PTT con la transmisión bloqueada (canal ocupado, tiempo máximo, un
+  menú abierto) o al soltarlo enseguida.
+- **FM:** después de apretar el PTT en una frecuencia donde no se puede transmitir, el audio quedaba mudo hasta que se
+  cerraba el squelch.
+- **Satélites:** al cambiar la potencia durante el seguimiento, el receptor se iba a la frecuencia del VFO.
+- **Satélites:** la lista muestra la elevación actual de los que están pasando, y ya no se repite la búsqueda completa
+  dos veces por segundo cuando no hay pases en 48 horas.
+- **Doble escucha:** el PTT podía transmitir un instante dentro de un menú, o en un VFO de solo recepción.
+- **Textos:** confirmar un campo sin escribir nada guardaba `_`, también como indicativo.
+
+### Cambiado
+
+- **Satélites:** volver a los datos orbitales de fábrica pide mantener apretada la tecla verde, y ahora muestra bien su
+  fecha.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

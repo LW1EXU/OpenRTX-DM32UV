@@ -159,6 +159,10 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
     } else {
         /* Update countdowns in O(N) arithmetic (0 ms); only refresh a single sat if it finishes LOS */
         bool needResort = false;
+        static double lastElJd = 0.0;
+        bool elDue = (nowJd < lastElJd) || ((nowJd - lastElJd) >= (2.0 / 86400.0));
+        if (elDue)
+            lastElJd = nowJd;
         for (size_t i = 0; i < passCount; ++i) {
             if (!passList[i].hasPass)
                 continue;
@@ -166,7 +170,12 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
             int32_t dLos = (int32_t)floor((passList[i].losJd - nowJd) * 86400.0 + 0.5);
             passList[i].secToAos = dAos;
             passList[i].secToLos = dLos;
-            if (!passList[i].inProgress && dAos <= 0 && dLos > 0) {
+            bool goesLive = !passList[i].inProgress && dAos <= 0 && dLos > 0;
+            /* The list shows the live elevation of satellites in view */
+            if (goesLive || (elDue && passList[i].inProgress))
+                sat_tracker_getElevation(passList[i].satIdx, &last_state.time,
+                                         &last_state.gps_data, &passList[i].curElDeg);
+            if (goesLive) {
                 passList[i].inProgress = true;
                 passList[i].pass.inProgress = true;
                 needResort = true;
@@ -515,7 +524,8 @@ void _ui_drawSettingsSat(ui_state_t *ui_state)
               (lon < 0) ? 'W' : 'E', (long)(aLon / 1000000), (long)((aLon % 1000000) / 1000));
     gfx_print((point_t){ 0, (int16_t)(CONFIG_SCREEN_HEIGHT - 16) },
               FONT_SIZE_5PT, TEXT_ALIGN_CENTER, sat_dim,
-              "ENT:Next  *:Save  ESC:Back");
+              (ui_state->menu_selected == 3u) ? "Hold ENT:Factory TLE  ESC:Back"
+                                              : "ENT:Next  *:Save  ESC:Back");
 }
 
 void ui_sat_cycleSetting(uint8_t item)
@@ -549,7 +559,10 @@ void ui_sat_cycleSetting(uint8_t item)
         }
         qth.minElDeg = nxt;
     } else if (item == 3u) {
+        /* Sets the TLE date too: do not write the old QTH copy back */
         sat_store_loadDefaults();
+        passListValid = false;
+        return;
     }
 
     sat_store_setQth(&qth);

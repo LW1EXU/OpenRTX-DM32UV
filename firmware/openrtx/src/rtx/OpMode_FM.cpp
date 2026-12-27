@@ -141,6 +141,7 @@ void OpMode_FM::update(rtxStatus_t *const status, const bool newCfg)
                                   (state.devStatus == RUNNING))
     {
         audioPath_release(rxAudioPath);
+        sqlOpen = false;  // Audio path is gone: request it again if TX is refused.
         radio_disableRtx();
 
         txAudioPath = audioPath_request(SOURCE_MIC, SINK_RTX, PRIO_TX);

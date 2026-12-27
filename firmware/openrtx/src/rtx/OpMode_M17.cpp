@@ -172,8 +172,8 @@ void OpMode_M17::offState(rtxStatus_t *const status)
         return;
     }
 
-    if((platform_getPttStatus() || m17TxTestActive || rtx_consumeM17TxTest())
-       && (status->txDisable == 0))
+    if((status->txDisable == 0)
+       && (platform_getPttStatus() || m17TxTestActive || rtx_consumeM17TxTest()))
     {
         if (!platform_getPttStatus() && !m17TxTestActive) {
             m17TxTestActive = true;
@@ -183,6 +183,11 @@ void OpMode_M17::offState(rtxStatus_t *const status)
         status->opStatus = TX;
         return;
     }
+
+    // Nothing to transmit after all (PTT already released or TX disabled in the
+    // meantime): go back to RX, otherwise the receiver stays off.
+    m17TxTestActive = false;
+    startRx = true;
 
     // Sleep for 30ms if there is nothing else to do in order to prevent the
     // rtx thread looping endlessly and locking up all the other tasks
@@ -361,7 +366,10 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
 
     locked = lock;
 
-    if(platform_getPttStatus() || rtx_consumeM17TxTest())
+    // Leave RX only if TX is allowed: with the PTT held on a busy (BCL), timed
+    // out (TOT) or RX-only channel the receiver has to keep running.
+    if((status->txDisable == 0)
+       && (platform_getPttStatus() || rtx_consumeM17TxTest()))
     {
         if (!platform_getPttStatus()) {
             m17TxTestActive = true;
