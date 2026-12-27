@@ -9,6 +9,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 - **D-Star, voz al recibir:** suena más natural (PESQ 2,88 contra 2,54 en la PC) y la voz fuerte ya no se recorta.
 - **D-Star, señales débiles:** un filtro antes de decidir cada bit. En una simulación equivale a unos 2 dB más de señal.
+- **D-Star, PTT:** un toque muy corto del PTT podía dejar el receptor apagado hasta la siguiente transmisión.
 
 ### Corregido
 

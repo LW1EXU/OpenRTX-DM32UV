@@ -291,6 +291,9 @@ void OpMode_DSTAR::offState(rtxStatus_t *const status)
         return;
     }
 
+    /* PTT already released, or TX disabled meanwhile: back to RX, otherwise
+     * the receiver stays off. */
+    startRx = true;
     sleepFor(0, 25);
 }
 
