@@ -283,3 +283,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** ui.c, ui_menu.c, state.c, reflectors.c/.h, dstar_proto.c/.h, dm32uv_dsp_test.cpp
 - **Verificación:** 13/13 pruebas unitarias. C-SKY compila (369 728 B). QEMU 4/4, y carga de LW1EXU # B y de una licencia con dos espacios por el teclado emulado. SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar. Repetir transmisiones cortas y largas y comparar el mensaje recibido para ubicar los bits cambiados
+
+## PASO #032 | 2026-12-27 08:00:31 +0000 | v0.4.6+ | CODE — GPS: no usar una posición vieja
+
+- **Contexto:** `repo:claude/project-thread-txfzle@aefb422 (3 modificados)` | Binario: `370480 B (sha256:da4425b0876f)`
+- **Detalle:** Al apagar el GPS, o si el módulo deja de mandar GGA por 10 s, fix_quality conservaba el último valor y APRS transmitía esa posición como actual. Ahora se invalida en gps.c.
+- **Archivos:** gps.c, tests/unit/aprs_smart.cpp
+- **Verificación:** Prueba unitaria del apagado; el corte a los 10 s se comprobó con una prueba temporal. Resultado completo en el PR. SIN PROBAR en el radio.
+- **Siguiente paso:** Instalar con permiso de LW1EXU y probar en movimiento
