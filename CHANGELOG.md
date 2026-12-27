@@ -11,6 +11,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ### Corregido
 
+- **D-Star, BER al transmitir:** cada cuadro de voz lleva ahora el bit de paridad que faltaba. El hotspot lo contaba como
+  error en cerca de la mitad de los cuadros o más, hasta un 2,1 % de BER, aun con señal perfecta.
 - **D-Star, `RPT1` y `RPT2`:** el módulo queda siempre en el octavo lugar, con uno o dos espacios. Antes `LW1EXU  B`, con
   dos, no entraba.
 - **D-Star, campos vacíos:** confirmar un campo sin escribir guardaba un `_`. En `RPT2` o `URCALL` eso hacía que el hotspot
