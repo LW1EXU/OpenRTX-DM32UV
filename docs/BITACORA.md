@@ -251,3 +251,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 07:49:11 +0000 | v0.4.6+ | CODE — D-Star RX: síntesis de voz nueva y filtro para señales débiles
+
+- **Contexto:** `repo:claude/project-thread-79d4x5@92fdbef (1 modificados)` | Binario: `371648 B (sha256:dd79a8d2723e)`
+- **Detalle:** Decodificador: ruido blanco con forma en frecuencia y solape para lo sordo, armónicos con desfasaje fijo, transición de 80 muestras entre cuadros, realce de formantes (TIA-102.BABA) y limitador de nivel en lugar de recorte. Demodulador: pasabajos FIR de 9 etapas a 3 kHz. Código propio a partir de algoritmos públicos.
+- **Archivos:** dstar_vocoder.c/.h, dstar_gmsk.c/.h
+- **Verificación:** PC: PESQ al recibir 2,88 (v0.4.6 2,54; OpenDMR 2,94). RF simulada: BER 1,1 % a 6 dB de C/N contra 3,0 % (OpenDMR 1,2 %). Banco PASA, 13/13 unitarias, sanitizers bien, C-SKY 371 648 B, QEMU 4/4 con tiempos ampliados. En la PC decodificar cuesta 1,5 veces lo de antes y la mitad que codificar (8 ms en el radio). SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y comparar la recepción con OpenDMR

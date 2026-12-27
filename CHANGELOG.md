@@ -5,6 +5,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Cambiado (falta probarlo en el radio)
+
+- **D-Star, voz al recibir:** suena más natural (PESQ 2,88 contra 2,54 en la PC) y la voz fuerte ya no se recorta.
+- **D-Star, señales débiles:** un filtro antes de decidir cada bit. En una simulación equivale a unos 2 dB más de señal.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.
