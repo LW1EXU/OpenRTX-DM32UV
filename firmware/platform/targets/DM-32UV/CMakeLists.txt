@@ -116,6 +116,7 @@ set(ORTX_DSTAR
     ${ORTX}/openrtx/src/protocols/DSTAR/dstar_fec.c
     ${ORTX}/openrtx/src/protocols/DSTAR/dstar_proto.c
     ${ORTX}/openrtx/src/protocols/DSTAR/dstar_gmsk.c
+    ${ORTX}/openrtx/src/protocols/DSTAR/dstar_standby.c
     ${ORTX}/openrtx/src/protocols/DSTAR/dstar_vocoder.c
     ${ORTX}/openrtx/src/protocols/DSTAR/dstar_codec_worker.cpp)
 

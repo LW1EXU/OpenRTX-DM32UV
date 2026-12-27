@@ -190,7 +190,8 @@ enum settingsDstarItems
     DSTAR_SUFFIX,
     DSTAR_TXMSG,
     DSTAR_AGC,
-    DSTAR_REFLECTOR
+    DSTAR_REFLECTOR,
+    DSTAR_STBYBEEP
 };
 #endif
 

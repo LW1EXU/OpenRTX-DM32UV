@@ -684,10 +684,7 @@ void rtx_task()
             uint32_t totSec = totSecTbl[ti];
             if ((totSec > 0u) && !totLocked
                 && ((now - txStartMs) >= (long long)totSec * 1000LL)) {
-                totLocked = true;
-#ifdef PLATFORM_DM32UV
-                dm32uv_playAlertBeep();
-#endif
+                totLocked = true; /* the alert plays once TX has stopped */
             }
         } else if ((rtxStatus.opStatus == RX) && rtxStatus.bclEn && !bclLocked) {
             bool busy = currMode->rxSquelchOpen() || rtxStatus.lsfOk || rtxStatus.dstarOk;
@@ -864,6 +861,10 @@ void rtx_task()
             dm32uv_playRogerBeep();
 #endif
         }
+#ifdef PLATFORM_DM32UV
+        if (totLocked)
+            dm32uv_playAlertBeep();
+#endif
         txStartMs = 0;
     }
     prevOpStatus = rtxStatus.opStatus;

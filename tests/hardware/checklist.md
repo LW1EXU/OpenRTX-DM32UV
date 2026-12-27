@@ -52,6 +52,8 @@ Marcar: `OK`, `FALLA` (con una nota) o `—` si todavía no aplica a la fase.
 
 - [ ] Recibe D-Star, muestra indicativo y mensaje
 - [ ] Transmite D-Star; el otro equipo lo decodifica
+- [ ] Pitido al terminar: normal con CQCQCQ, agudo con la respuesta del hotspot, alarma con la primera llamada a tu indicativo
+- [ ] Cortar la alarma con el PTT transmite enseguida; una señal que llega durante el pitido no se pierde
 - [ ] Funciona a través de repetidora (RPT1/RPT2)
 
 ## Resultado

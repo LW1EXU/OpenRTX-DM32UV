@@ -23,6 +23,7 @@
 
 #ifdef PLATFORM_DM32UV
 #include "drivers/baseband/hrc7000_dm32.h"
+extern "C" void dm32uv_playStandbyBeep(uint8_t beep);
 #endif
 
 extern "C" {
@@ -30,6 +31,7 @@ extern "C" {
 #include "dstar_proto.h"
 #include "dstar_gmsk.h"
 #include "dstar_codec_worker.h"
+#include "dstar_standby.h"
 }
 
 static volatile uint16_t dstarBenchToneHz = 0u;
@@ -68,6 +70,8 @@ static void pushPackedBitsLsb(const uint8_t *bytes, size_t nbits)
 struct OpMode_DSTAR::Impl {
     dstar_gmsk_rx_t gmskRx;
     dstar_slow_tx_t slowTx;
+    dstar_standby_t standby;
+    dstar_beep_t    pendingBeep;
     long long       lastVoiceMs;
     long long       nextTxFrameMs;
     rtxStatus_t    *curStatus;
@@ -97,6 +101,11 @@ struct OpMode_DSTAR::Impl {
         OpMode_DSTAR *self = im->owner;
         im->lastVoiceMs = getTick();
         self->callActive = true;
+        char ur[9] = "";
+        if (hdr != nullptr)
+            dstar_copy_trimmed(ur, sizeof(ur), hdr->ur, 8u);
+        dstar_standby_rxStart(&im->standby, im->lastVoiceMs, ur,
+                              state.settings.callsign);
 
         if (im->curStatus != nullptr) {
             im->curStatus->DSTAR_msg[0] = '\0';
@@ -118,6 +127,9 @@ struct OpMode_DSTAR::Impl {
     {
         auto *im = static_cast<Impl *>(ctx);
         applyHeader(im, hdr);
+        char ur[9] = "";
+        dstar_copy_trimmed(ur, sizeof(ur), hdr->ur, 8u);
+        dstar_standby_rxHeader(&im->standby, ur, state.settings.callsign);
     }
 
     static void onMessage(const char msg[DSTAR_MSG_MAX + 1u], void *ctx)
@@ -138,9 +150,21 @@ struct OpMode_DSTAR::Impl {
         dstar_worker_pushRxVoice(voice);
     }
 
+    /* Choose the standby beep; rxState() plays it once the audio is free */
+    void queueStandbyBeep()
+    {
+        uint8_t mode = (curStatus != nullptr) ? curStatus->dstarStandby
+                                              : (uint8_t)DSTAR_STANDBY_OFF;
+        dstar_beep_t beep = dstar_standby_rxEnd(
+            &standby, getTick(), static_cast<dstar_standby_mode_t>(mode));
+        if (beep != DSTAR_BEEP_NONE)
+            pendingBeep = beep;
+    }
+
     static void onCallEnd(void *ctx)
     {
         auto *im = static_cast<Impl *>(ctx);
+        im->queueStandbyBeep();
         im->owner->callActive = false;
         im->owner->stopRxAudio();
         if (im->curStatus != nullptr)
@@ -276,8 +300,10 @@ void OpMode_DSTAR::rxState(rtxStatus_t *const status)
         startRx = false;
         callActive = false;
         status->dstarOk = false;
-        if (impl != nullptr)
+        if (impl != nullptr) {
+            dstar_standby_rxCancel(&impl->standby);
             dstar_gmsk_rx_reset(&impl->gmskRx);
+        }
         radio_enableRx();
 #ifdef PLATFORM_DM32UV
         hrc7000_dm32_afrx_start();
@@ -310,6 +336,16 @@ void OpMode_DSTAR::rxState(rtxStatus_t *const status)
         callActive = false;
         status->dstarOk = false;
         stopRxAudio();
+        impl->queueStandbyBeep();
+    }
+
+    if ((impl != nullptr) && (impl->pendingBeep != DSTAR_BEEP_NONE)) {
+#ifdef PLATFORM_DM32UV
+        /* Up to 300 ms: the 512 ms receive ring keeps what arrives meanwhile */
+        if (!callActive)
+            dm32uv_playStandbyBeep(static_cast<uint8_t>(impl->pendingBeep));
+#endif
+        impl->pendingBeep = DSTAR_BEEP_NONE;
     }
 
     if (platform_getPttStatus() && (status->txDisable == 0)) {
@@ -425,6 +461,7 @@ void OpMode_DSTAR::txState(rtxStatus_t *const status)
         dstarBenchToneHz = 0u;
         stopTxAudio();
         radio_disableRtx();
+        dstar_standby_txEnd(&impl->standby, getTick());
         startRx = true;
         status->opStatus = OFF;
     }

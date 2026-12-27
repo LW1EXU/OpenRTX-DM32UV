@@ -251,3 +251,19 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 07:56:19 +0000 | v0.4.6+ | CODE — D-Star: pitido al terminar una señal, como los Icom
+
+- **Contexto:** `repo:claude/project-thread-kn9swr@f55004d (16 modificados)` | Binario: `370272 B (sha256:1422aeec72a6)`
+- **Detalle:** Reglas del Standby Beep de los manuales del IC-705 (opciones y valor de fábrica) y del ID-4100 (alarma y ventana de 5 s). dstar_standby.c decide el tono comparando URCALL con el indicativo propio; rtx_thread lo toca al cerrar el audio, 300 ms como máximo contra 512 ms de cola de recepción. El ajuste usa 2 bits que estaban reservados en settings_t: no cambia el tamaño ni se pierden los ajustes. Las frecuencias (1000 Hz, 2000 Hz y alarma 2000/1500 Hz) son nuestras: los manuales no las dan.
+- **Archivos:** dstar_standby.c/.h, OpMode_DSTAR.cpp, dm32uv_stubs.c, settings.h, ui.c, ui_menu.c
+- **Verificación:** 13/13 pruebas unitarias, C-SKY compila (370 272 B), QEMU 4/4. SIN PROBAR en el radio: el emulador no recibe D-Star ni reproduce el pitido
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y comparar los tonos con el IC-705
+
+## PASO #032 | 2026-12-27 08:02:12 +0000 | v0.4.6+ | CODE — Avisos sonoros de TOT y BCL que no sonaban
+
+- **Contexto:** `repo:claude/project-thread-kn9swr@4662b3a (3 modificados)` | Binario: `370400 B (sha256:1016af872e4d)`
+- **Detalle:** TOT: se tocaba con opStatus todavía en TX y la función salía sin sonar; ahora suena al terminar la transmisión. BCL: la ruta PRIO_BEEP se rechazaba contra el audio de recepción; en FM ahora usa PRIO_PROMPT, que lo suspende 60 ms. En D-Star y M17 el BCL sigue mudo con audio abierto: suspender esa ruta corta el decodificador.
+- **Archivos:** rtx.cpp, dm32uv_stubs.c
+- **Verificación:** Leído en el código; 13/13 unitarias, C-SKY, QEMU 4/4. SIN PROBAR en el radio
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y probar pitidos, TOT y BCL
