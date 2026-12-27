@@ -27,6 +27,24 @@
 #define MAX_STEP_Q16    109854  /* ~+0.57% clock tolerance */
 #define MIN_AMP_EST     256
 
+/* 3 kHz low-pass before the bit decisions. The discriminator's noise grows
+ * with frequency and GMSK at 4800 bit/s has little above that: worth about 2 dB
+ * on weak signals. Hamming-windowed sinc, Q15, first half and centre. */
+static const int16_t rx_lpf[DSTAR_RX_LPF_TAPS / 2u + 1u] = { 0, 528, -2817, 6383, 24580 };
+
+static int32_t rx_filter(dstar_gmsk_rx_t *rx, int16_t x)
+{
+    unsigned newest = rx->lpfAt;
+    rx->lpf[newest] = x;
+    rx->lpfAt = (uint8_t)((newest + 1u) % DSTAR_RX_LPF_TAPS);
+    int32_t acc = 0;
+    for (unsigned k = 0; k < DSTAR_RX_LPF_TAPS; ++k) {
+        unsigned c = (k <= DSTAR_RX_LPF_TAPS / 2u) ? k : DSTAR_RX_LPF_TAPS - 1u - k;
+        acc += ((int32_t)rx->lpf[(newest + DSTAR_RX_LPF_TAPS - k) % DSTAR_RX_LPF_TAPS] * rx_lpf[c]) >> 2;
+    }
+    return acc >> 13;
+}
+
 static inline uint32_t popcnt24(uint32_t x)
 {
     return (uint32_t)__builtin_popcount(x & 0xFFFFFFu);
@@ -276,7 +294,7 @@ void dstar_gmsk_rx_feed(dstar_gmsk_rx_t *rx, const int16_t *pcm, size_t n)
         return;
 
     for (size_t i = 0; i < n; ++i) {
-        int32_t raw = pcm[i];
+        int32_t raw = rx_filter(rx, pcm[i]);
 
         /* Slow adaptive DC tracker (tau ~ 128 samples = 16 ms) */
         rx->dcEst += (raw - rx->dcEst) >> 7;
