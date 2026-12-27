@@ -12,14 +12,14 @@ nuestra**: antes de empezar cada una hay que conversarla con Gae. El orden tambi
 - Los datos del usuario se pueden leer después de actualizar. Si cambia un formato, se migra y se prueba también la vuelta a
   la versión anterior.
 - Reutilizar lo que OpenRTX ya tiene antes de escribir algo nuevo.
-- Una revisión de código por semana o por versión. Falta revisar: códec de M17, micrófono y partes de `ui_main.c` y
+- Revisar el código seguido, como pidió Gae. La revisión automática de los lunes está pausada. Falta revisar: códec de M17, micrófono y partes de `ui_main.c` y
   `ui_menu.c`.
 
 ## v0.4.7: cerrar lo que está en prueba
 
 Base: `prueba-conjunta`. No se agregan funciones. Falta probar en el radio:
 
-- [ ] Nivel de modulación de D-Star medido y decidido ([detalle](CONTINUAR.md#próximo-paso-concreto)).
+- [x] Nivel de modulación de D-Star medido: queda como está ([detalle](CONTINUAR.md#próximo-paso-concreto)).
 - [ ] D-Star al recibir: la voz se entiende igual o mejor que en la v0.4.6, también con señal débil y con PTT cortos.
 - [ ] RPT1/RPT2 cargados desde el teclado; se entra a un reflector y se escucha la vuelta.
 - [ ] Smart Beacon manejando: más seguido al ir rápido o doblar, y espaciado si está quieto. Con el GPS apagado no manda una
@@ -30,6 +30,9 @@ Base: `prueba-conjunta`. No se agregan funciones. Falta probar en el radio:
 Terminada: Gae confirma la lista, se prueba el binario final y pide publicarla.
 
 ## v0.5.0: comodidad de todos los días
+
+**En pausa por pedido de Gae.** Orden aprobado: menús, canales, escáner y escuchados. El detalle técnico está en el
+[plan de la v0.5.0](desarrollo/plan-v0.5.0.md).
 
 ### 1. Menús y pantallas (hecho en el PR 11, falta el radio)
 Unir con la v0.4.7 y probar la sección "Satélites y batería (v0.5.0)" de `tests/hardware/checklist.md` en esa rama. Mirar

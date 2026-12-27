@@ -1,6 +1,6 @@
 # AGENTS.md — Protocolo de Continuidad y Reglas (OpenRTX DM-32UV)
 
-Este archivo es el **punto de entrada obligatorio** para cualquier modelo de IA o desarrollador que retome este proyecto sin contexto previo. El dueño del proyecto es **Gae (LW1EXU)**: hablale en español, corto y claro.
+Este archivo es el **punto de entrada obligatorio** para cualquier modelo de IA o desarrollador que retome este proyecto sin contexto previo. El dueño del proyecto es **Santiago Vahnovan (Gae), LW1EXU**, creador del fork: hablale en español, corto y claro.
 
 ---
 

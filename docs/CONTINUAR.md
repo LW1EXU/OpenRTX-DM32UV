@@ -1,7 +1,9 @@
 # Continuar el proyecto
 
 Punto de partida para seguir en otra herramienta (Google Antigravity u otra) sin ver las conversaciones anteriores.
-Foto del **2026-12-27 a las 5:45 de Argentina**. Primero las [reglas que no se rompen](../AGENTS.md), después esto y el [plan](PLAN.md).
+El dueño del proyecto es **Santiago Vahnovan (Gae), LW1EXU**, creador del fork.
+
+Foto del **2026-12-27 a las 5:50 de Argentina**. Primero las [reglas que no se rompen](../AGENTS.md), después esto y el [plan](PLAN.md).
 
 Cómo leer los estados: **radio** es que Gae lo probó en su handy. **PC** es que pasó pruebas unitarias, compilación o
 emulador. **Deducido** es una conclusión nuestra sin comprobar.
@@ -11,10 +13,11 @@ emulador. **Deducido** es una conclusión nuestra sin comprobar.
 - **Estable y publicada: v0.4.6**, en `main`. Gae la usó en D-Star y dijo que funciona perfecto (radio).
 - **Candidata a v0.4.7: rama `prueba-conjunta`, commit `0fa9934`.** Es la v0.4.6 con los pull requests 6 a 10. En pantalla
   dice `v0.4.6-21-g0fa9934`. Se grabó y verificó en el handy (374 472 bytes); falta terminar las pruebas de uso.
-- **Medición en curso:** a las 5:42 se estaba grabando en el handy una versión de medición de D-Star, que **no es para uso
-  diario**: cambia el nivel de modulación en cada PTT. En pantalla dice `v0.4.6-22-g` y otro código, o termina en `-dirty`.
-  Al terminar hay que volver a `prueba-conjunta`.
-- **v0.5.0, primera parte: pull request 11.** Pasó todo en la PC, nunca se grabó en el radio. Gae pidió pausarla.
+- **El handy tiene puesta una versión de medición de D-Star, no la candidata.** No es para uso diario: cambia el nivel de
+  modulación en cada PTT. En pantalla dice `v0.4.6-22-g` y otro código, o termina en `-dirty`. **Hay que volver a cargar
+  `prueba-conjunta`.** La medición ya terminó.
+- **v0.5.0, primera parte: pull request 11.** Pasó todo en la PC, nunca se grabó en el radio. Gae pidió pausarla: ver [qué falta](desarrollo/plan-v0.5.0.md).
+- **Revisión semanal de código (lunes):** pausada. La corría la herramienta anterior y no pasa sola a otra.
 
 La versión que tiene el handy se lee en la pantalla de información. Si no coincide con lo que dice acá, preguntale a Gae.
 
@@ -36,30 +39,31 @@ Ramas que no se tocan: `experimental-v6` y `archivo/dstar-viejo-v0.3.2dev` (arch
 
 ## Próximo paso concreto
 
-**1. Terminar la medición de D-Star.** Gae hace 10 transmisiones de 5 segundos en potencia baja por el hotspot, sin apagar
-el handy entre una y otra. Cada una sale con un sufijo distinto, en este orden: `D100`, `D115`, `D085`, `D070`, `B062`,
-`B055`, `B050`, `B045`, `B035`, `B010`. En el registro del hotspot (WPSD) se miran `RF end of transmission` (BER) y
-`RF slow data text` (mensaje).
-   - Se busca por qué el mensaje llega al reflector con una letra cambiada (`OpenZTX DM-32UV`). La frecuencia ya se descartó:
-     300 Hz arriba dio 3,0 %, 300 Hz abajo 1,5 % y la normal 0,5 %. Se sospecha del nivel de modulación (deducido).
-   - Si un nivel da claramente menos errores, se fija ese valor en la rama del PR 9, en `hrc7000_dm32.cpp`. El parche
-     `tests/dstar/barrido-desviacion.patch` muestra dónde y qué significa cada sufijo. Si son parecidos, no se toca.
-   - **El parche es solo para medir y nunca va en una versión publicada.**
+**1. Volver a cargar la candidata** (`prueba-conjunta`, `0fa9934`) en el handy, con el sí de Gae y
+[este procedimiento](#cargar-el-handy).
 
-**2. Volver a la candidata** (`prueba-conjunta`, con el nivel nuevo si hubo) y hacer con Gae la lista de la
-[v0.4.7](PLAN.md#v047-cerrar-lo-que-está-en-prueba).
+**2. Hacer con Gae la lista de la [v0.4.7](PLAN.md#v047-cerrar-lo-que-está-en-prueba).** Es lo único que falta antes de
+publicarla.
+
+El nivel de modulación de D-Star **queda como está**. Resultado de la medición en el radio (errores, menos es mejor):
+
+| Nivel | 115 % | 100 % (actual) | 85 % | 70 % | Con el ajuste de fábrica |
+|---|---|---|---|---|---|
+| Errores | 0,5 % | 0,5 a 0,8 % | 1,4 % | 3,2 % | No se recibió |
+
+Bajarlo empeora, y subirlo no mostró una mejora clara. Puede quedar alguna letra cambiada en el mensaje, que no lleva
+corrección de errores. Para retomarlo hace falta medir la desviación con un instrumento. El detalle está en el paso #033
+de la bitácora del PR 9. El parche `barrido-desviacion.patch` es solo para medir y nunca va en una versión publicada.
 
 **3. Publicar la v0.4.7** cuando Gae lo pida.
    - Conviene llevar `prueba-conjunta` a `main` con un solo pull request: ya tiene resueltos los choques entre los PR 6 a
      10. Unirlos de a uno obliga a resolverlos otra vez.
    - Se publica el mismo binario que se probó, con [estos pasos](desarrollo/publicar.md).
 
-**4. Retomar la v0.5.0.** Traer `main` (ya con la v0.4.7) a la rama del PR 11. Choca en `ui.c`, `ui_menu.c`, `ui_sat.c`,
-`sat_tracker.c`, `threads.c`, `meson.build`, `manual.md`, `ESTADO_ACTUAL.md`, `BITACORA.md` y `CHANGELOG.md`. Al resolver:
-   - Conservar los arreglos de satélites del PR 10 **y** los del PR 11: tocan las mismas funciones. Leer los dos antes.
-   - No pisar en `settings.h` los bits `dstar_standby` (PR 8) ni `aprs_smart`.
-   - Pasar a español los textos que vienen de la conjunta, como `Stby Beep` y `No GPS`.
-   - En la bitácora se conservan todas las entradas y se renumeran las repetidas (varias ramas usaron #031 y #032).
+**4. Retomar la v0.5.0.** Traer `main` (ya con la v0.4.7) a la rama del PR 11. Los choques
+ya se resolvieron una vez: [archivo por archivo](desarrollo/plan-v0.5.0.md#unión-con-prueba-conjunta), con un parche de
+guía que **no se graba en el radio**. En la bitácora se conservan todas las entradas y se renumeran las repetidas (varias
+ramas usaron #031 y #032).
 
 ## Cargar el handy
 
@@ -101,8 +105,12 @@ Con el cable puesto, el PTT y el parlante no funcionan bien: comparten la línea
 
 ## Trampas conocidas
 
-- Las pruebas del emulador fallan a veces en máquinas lentas o si se corren varias a la vez. Correrlas solas y repetir la que
-  falló antes de culpar al código. Una falla que se repite es una falla.
+- Las pruebas del emulador fallan a veces en máquinas lentas o si se corren varias a la vez. Correr sola la que falló antes
+  de culpar al código. Una falla que se repite es una falla.
+- `tests/qemu/ajustes.sh` fallaba en PC lentas, **también con la v0.4.6 publicada**: los tiempos no alcanzaban y a veces
+  capturaba la pantalla de inicio después de apagar. Era la prueba, no el firmware. Está corregida acá, y en una PC lenta
+  se corre con `DM32_LENTO=2 bash tests/qemu/ajustes.sh`. Las ramas de los PR 6 a 11 tienen la prueba vieja hasta unirse
+  con `main`.
 - El emulador no recibe D-Star, no reproduce los pitidos y no dice nada sobre RF ni audio real.
 - El mismo código compilado en dos equipos puede dar huellas distintas. Se publica el archivo que se probó, sin recompilar.
 - `radio_tool` pasó a Rust en su repositorio y rompía la preparación de una PC nueva. Quedó fijado en su última versión

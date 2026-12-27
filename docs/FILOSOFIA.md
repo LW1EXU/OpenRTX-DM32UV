@@ -32,7 +32,8 @@ hablar los temas grandes antes de empezarlos.
 **Errores de D-Star al transmitir.** Faltaba el bit de paridad 69 del Golay. Un receptor tolerante lo escondía; el medidor
 del hotspot no. Al corregirlo, los errores bajaron de 1,7–2,1 % a 0,5–0,6 % en el radio.
 
-**Letras cambiadas en el mensaje.** No es la frecuencia: moverla 300 Hz a cada lado empeora.
+**Letras cambiadas en el mensaje.** No es la frecuencia: moverla 300 Hz a cada lado empeora. Tampoco es exceso de nivel: bajarlo
+empeora. Queda sin resolver.
 
 **APRS.** El FD6818 en modo FM no entrega la señal al decodificador. Por eso en APRS se recibe por la vía digital.
 
