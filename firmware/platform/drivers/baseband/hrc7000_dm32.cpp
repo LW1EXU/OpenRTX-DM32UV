@@ -80,6 +80,9 @@ static volatile uint32_t afrxTail = 0;
 static volatile bool afrxActive = false;
 static volatile uint32_t afrxDrops = 0;
 static Thread *volatile afrxWaiting = nullptr;
+static volatile uint16_t m17BenchDevHz = 0u;  /* 0 = default (1200 Hz ref on 25 kHz FM_DEV_COEF -> +/-2.4 kHz) */
+static volatile uint8_t  m17BenchNarrow = 0u; /* 0 = 25 kHz (0xF0A20), 1 = 12.5 kHz (0xF0A25) */
+static volatile uint8_t  m17BenchInv = 0u;    /* 0 = normal TX phase, 1 = inverted TX phase */
 
 /* --- Unified FM-RAM TX state (D-Star GMSK / M17 4FSK RRC / APRS PCM) --- */
 typedef enum {
@@ -681,11 +684,12 @@ static void fmtxStart(fmtx_mode_t mode, bool rf_b, uint32_t dmr_mod_bias,
     SOCSYS->FM_PTT = 0u;
     SOCSYS->WORK_MODE = WORK_MODE_FM_MOD;
     SOCSYS->FM_BANDWIDTH = 0x00u; /* bypass voice BPF and pre-emphasis */
-    /* M17 4FSK RRC (+/-2.4 kHz outer, +/-3.2 kHz overshoot peaks) and APRS
-     * Bell 202 (+/-3 kHz) need 25 kHz FM gain (0xF0A20) so +/-16384 steady
-     * state hits full deviation with linear headroom. D-Star GMSK (+/-1.2 kHz)
-     * stays on the proven 12.5 kHz coefficient (0xF0A25). */
-    SOCSYS->FM_DEV_COEF = (mode == FMTX_MODE_GMSK) ? 0xF0A25u : 0xF0A20u;
+    /* D-Star GMSK (+/-1.2 kHz) uses 12.5 kHz FM gain (0xF0A25) with dev=1200.
+     * M17 4FSK RRC (+/-2.4 kHz outer, +/-3.2 kHz peaks) uses 25 kHz FM gain
+     * (0xF0A20, 2x gain over 0xF0A25) so dev=1200 hits +/-2.4 kHz cleanly. */
+    bool narrowCoef = (mode == FMTX_MODE_GMSK)
+                   || ((mode == FMTX_MODE_M17) && (m17BenchNarrow != 0u));
+    SOCSYS->FM_DEV_COEF = narrowCoef ? 0xF0A25u : 0xF0A20u;
     SOCSYS->FM_MOD = fmtx.savedFmMod & ~FM_MOD_TONES;
     SOCSYS->RF_MOD_BIAS =
         hrc7000_dm32_scale_mod_bias(dmr_mod_bias, dev_outer_hz);
@@ -785,6 +789,23 @@ void hrc7000_dm32_gmsk_stop(void)
 }
 
 /* --- M17 4FSK RRC TX via HR_C7000 FM sample RAM --- */
+void hrc7000_dm32_m17_bench_set(uint16_t dev_hz, uint8_t narrow, uint8_t inv)
+{
+    m17BenchDevHz  = (dev_hz >= 300u && dev_hz <= 3500u) ? dev_hz : 0u;
+    m17BenchNarrow = narrow ? 1u : 0u;
+    m17BenchInv    = inv ? 1u : 0u;
+}
+
+void hrc7000_dm32_m17_bench_get(uint16_t *dev_hz, uint8_t *narrow, uint8_t *inv)
+{
+    if (dev_hz != nullptr)
+        *dev_hz = (m17BenchDevHz != 0u) ? m17BenchDevHz : 1200u;
+    if (narrow != nullptr)
+        *narrow = m17BenchNarrow;
+    if (inv != nullptr)
+        *inv = m17BenchInv;
+}
+
 void hrc7000_dm32_m17_start(bool rf_b, uint32_t dmr_mod_bias,
                             int8_t dev_trim_pct)
 {
@@ -793,10 +814,12 @@ void hrc7000_dm32_m17_start(bool rf_b, uint32_t dmr_mod_bias,
         trim = -40;
     else if (trim > 40)
         trim = 40;
-    /* With wideband FM_DEV_COEF (0xF0A20), +/-16384 steady +/-3 symbols hit
-     * ~+/-2.4 kHz right around nominal DMR mod_bias (1944 Hz reference), with
-     * full linear headroom for RRC overshoot up to +/-24000. */
-    uint16_t devHz = static_cast<uint16_t>((1944 * (100 + trim)) / 100);
+    /* Wideband FM_DEV_COEF (0xF0A20) has 2x deviation gain vs 12.5 kHz
+     * (0xF0A25 where dev=1200 gives +/-1.2 kHz GMSK), so dev=1200 hits
+     * +/-2.4 kHz M17 outer deviation with full linear RRC headroom. */
+    uint16_t baseDev = (m17BenchDevHz != 0u) ? m17BenchDevHz : 1200u;
+    uint16_t devHz = static_cast<uint16_t>(
+        (static_cast<int32_t>(baseDev) * (100 + trim)) / 100);
     fmtxStart(FMTX_MODE_M17, rf_b, dmr_mod_bias, devHz);
 }
 

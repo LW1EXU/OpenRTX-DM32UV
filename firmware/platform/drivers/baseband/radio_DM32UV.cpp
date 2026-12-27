@@ -17,7 +17,6 @@ extern "C" {
 #include "drivers/baseband/fd6818/fd6818.h"
 #include "drivers/baseband/fd6818/rfbus.h"
 #include "drivers/baseband/hrc7000_dm32.h"
-#include "drivers/baseband/fsk4Hrc7000.h"
 #include "drivers/NVM/baofeng_cal.h"
 #include "drivers/NVM/hal_flash.h"
 }
@@ -54,7 +53,6 @@ static rfbus_3w_t fdBus;
 static bool rfB = false;
 static bool rfUnlocked = false;
 static bool m17TxActive = false;
-static bool m17HwActive = false;
 static bool gmskActive = false;
 static bool afskActive = false;
 static bool rfSqlState = false;
@@ -589,11 +587,6 @@ extern "C" void radio_enableRx()
         hrc7000_dm32_m17_stop();
         m17TxActive = false;
     }
-    if (m17HwActive) {
-        fsk4Hrc7000_stop();
-        fsk4Hrc7000_release();
-        m17HwActive = false;
-    }
     if (gmskActive) {
         hrc7000_dm32_gmsk_stop();
         gmskActive = false;
@@ -736,42 +729,14 @@ extern "C" void radio_enableTx()
         }
         paKey(hz, rtxConfig->txPower);
     } else if (currentMode == OPMODE_M17) {
+        /* Wideband FM-RAM polyphase RRC 4FSK (IRQ 29, 0xF0A20) */
+        uint8_t narrow = 0u;
+        hrc7000_dm32_m17_bench_get(NULL, &narrow, NULL);
         gpio_clearPin(MIC_PATH);
-        if (rtxConfig->m17TxEngine == 1u) {
-            /* Engine 1: HR_C7000 native silicon 4FSK modulator (PHY_CONTINUOUS) */
-            int32_t trim = rtxConfig->m17DevTrim;
-            if (trim < -40) trim = -40;
-            else if (trim > 40) trim = 40;
-            uint16_t devHz = (uint16_t)((2400 * (100 + trim)) / 100);
-            uint32_t scaledBias = hrc7000_dm32_scale_mod_bias(dmrBias, devHz);
-            uint8_t tc = bf_cal_tx_center();
-            uint32_t sigCenter = hrc7000_dm32_sig_center(tc) | 0x0000E7E7u;
-
-            if (rfB) {
-                fd6818_set_rx_tone(&fd, FD6818_TONE_NONE, 0u);
-                if (bf_cal_valid()) {
-                    fd6818_write(&fd, FD6818_REG_BAND_B,
-                                 (uint16_t)(FD_REG40_BASE
-                                            + bf_cal_tx_byte(hz, BF_ROW_REG40)));
-                }
-                fd6818_set_bandwidth(&fd, fd.variant->bw_dmr);
-                fd6818_write(&fd, FD_REG_TX_AUX, FD_TX_AUX_DMR);
-                fd6818_set_state(&fd, FD6818_STATE_TX);
-                delayMs(1);
-            } else {
-                fd6818_set_bandwidth(&fd, fd.variant->bw_dmr);
-                fd6818_set_state(&fd, FD6818_STATE_TX);
-            }
-            fsk4Hrc7000_setupCalibrated(sigCenter, scaledBias);
-            m17HwActive = true;
-            paKey(hz, rtxConfig->txPower);
-        } else {
-            /* Engine 0: Wideband FM-RAM polyphase RRC 4FSK (IRQ 29, 0xF0A20) */
-            prepareFmRamTx(hz, true);
-            hrc7000_dm32_m17_start(rfB, dmrBias, rtxConfig->m17DevTrim);
-            m17TxActive = true;
-            paKey(hz, rtxConfig->txPower);
-        }
+        prepareFmRamTx(hz, narrow == 0u);
+        hrc7000_dm32_m17_start(rfB, dmrBias, 0);
+        m17TxActive = true;
+        paKey(hz, rtxConfig->txPower);
     } else if (currentMode == OPMODE_DSTAR) {
         /* D-Star GMSK TX via HR_C7000 FM sample RAM (IRQ 29, +/-1.2 kHz) */
         gpio_clearPin(MIC_PATH);
@@ -794,11 +759,6 @@ extern "C" void radio_disableRtx()
     if (m17TxActive) {
         hrc7000_dm32_m17_stop();
         m17TxActive = false;
-    }
-    if (m17HwActive) {
-        fsk4Hrc7000_stop();
-        fsk4Hrc7000_release();
-        m17HwActive = false;
     }
     if (gmskActive) {
         hrc7000_dm32_gmsk_stop();

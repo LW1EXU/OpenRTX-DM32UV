@@ -1228,3 +1228,31 @@ TEST_CASE("M17 SoftDemod8k + SoftViterbi decodes noisy DC-offset 8 kHz stream",
     REQUIRE(gotLsf);
     REQUIRE(goodStreams == 3u);
 }
+
+TEST_CASE("M17 LSF voice type has no uninitialized encryption or reserved bits",
+          "[dm32uv][m17][lsf]")
+{
+    M17::LinkSetupFrame lsf;
+    lsf.clear();
+    lsf.setSource("LW1EXU");
+
+    M17::streamType_t st{};
+    st.fields.dataMode   = M17::DATAMODE_STREAM;
+    st.fields.dataType   = M17::DATATYPE_VOICE;
+    st.fields.encType    = M17::ENCRYPTION_NONE;
+    st.fields.encSubType = M17::META_TEXT;
+    st.fields.CAN        = 0;
+    lsf.setType(st);
+    lsf.updateCrc();
+
+    REQUIRE(lsf.valid());
+    REQUIRE(std::string(static_cast<const char *>(lsf.getDestination())) == "ALL");
+
+    M17::streamType_t got = lsf.getType();
+    REQUIRE(got.fields.dataMode == M17::DATAMODE_STREAM);
+    REQUIRE(got.fields.dataType == M17::DATATYPE_VOICE);
+    REQUIRE(got.fields.encType == M17::ENCRYPTION_NONE);
+    REQUIRE(got.fields.encSubType == M17::META_TEXT);
+    REQUIRE(got.fields.CAN == 0);
+    REQUIRE(got.value == 0x0005u);
+}

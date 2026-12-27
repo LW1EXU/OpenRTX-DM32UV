@@ -291,6 +291,23 @@ static void runBench(const char *cmd)
         dm32_dbg_puts("\nBANCO PONG\n");
         return;
     }
+    if (strncmp(cmd, "M17", 3) == 0 && (cmd[3] == '\0' || cmd[3] == ' ')) {
+        uint16_t curD = 1200u;
+        uint8_t curNar = 0u, curInv = 0u;
+        hrc7000_dm32_m17_bench_get(&curD, &curNar, &curInv);
+        if (cmd[3] == ' ') {
+            uint16_t d = static_cast<uint16_t>(benchParam(cmd, "d", curD));
+            uint8_t nar = static_cast<uint8_t>(benchParam(cmd, "nar", curNar) != 0u);
+            uint8_t inv = static_cast<uint8_t>(benchParam(cmd, "inv", curInv) != 0u);
+            hrc7000_dm32_m17_bench_set(d, nar, inv);
+            hrc7000_dm32_m17_bench_get(&curD, &curNar, &curInv);
+        }
+        snprintf(reply, sizeof(reply),
+                 "\nBANCO M17 d=%u nar=%u inv=%u\n",
+                 (unsigned)curD, (unsigned)curNar, (unsigned)curInv);
+        dm32_dbg_puts(reply);
+        return;
+    }
     if (strncmp(cmd, "DS", 2) == 0 && (cmd[2] == '\0' || cmd[2] == ' ')) {
 #ifdef CONFIG_DSTAR
         uint32_t fr = 0, ff = 0, eb = 0, mu = 0;
@@ -558,7 +575,6 @@ void rtx_init(pthread_mutex_t *m)
     rtxStatus.txPower       = 1000;
     rtxStatus.sqlLevel      = 4;
     rtxStatus.micGain       = 24;
-    rtxStatus.m17RxAll      = true;
     currMode = &noMode;
 
     dwEnabled    = false;
@@ -626,24 +642,9 @@ bool rtx_isDualWatchHolding()
     return dwHolding;
 }
 
-static volatile bool m17TxTestPending = false;
-
 void rtx_requestAprsBeacon()
 {
     aprsBeaconPending = true;
-}
-
-void rtx_requestM17TxTest()
-{
-    m17TxTestPending = true;
-}
-
-bool rtx_consumeM17TxTest()
-{
-    if (!m17TxTestPending)
-        return false;
-    m17TxTestPending = false;
-    return true;
 }
 
 rtxStatus_t rtx_getCurrentStatus()

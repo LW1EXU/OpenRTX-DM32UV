@@ -85,7 +85,6 @@ set(ORTX_RADIO
     ${ORTX}/openrtx/src/rtx/OpMode_FM.cpp
     ${ORTX}/platform/drivers/baseband/radio_DM32UV.cpp
     ${ORTX}/platform/drivers/baseband/hrc7000_dm32.cpp
-    ${ORTX}/platform/drivers/baseband/fsk4Hrc7000.c
     ${ORTX}/platform/drivers/baseband/fd6818/fd6818.c
     ${ORTX}/platform/drivers/baseband/fd6818/fd6818_setup_b.c
     ${ORTX}/platform/drivers/baseband/fd6818/rfbus.c

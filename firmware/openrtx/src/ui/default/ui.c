@@ -213,13 +213,7 @@ const char * settings_m17_items[] =
     "Meta Txt",
     "CAN",
     "CAN RX Check",
-    "TX Pol",
-    "RX Pol",
-    "TX Engine",
-    "RX All",
-    "Dev Trim",
-    "Reflector",
-    "TX Test"
+    "Reflector"
 };
 
 #ifdef CONFIG_DSTAR
@@ -1880,7 +1874,11 @@ void ui_updateFSM(bool *sync_rtx)
                         {
                             _ui_textInputConfirm(ui_state.new_callsign);
                             // Save selected dst ID and disable input mode
-                            strncpy(state.settings.m17_dest, ui_state.new_callsign, 10);
+                            if (ui_state.new_callsign[0] == '_')
+                                state.settings.m17_dest[0] = '\0';
+                            else
+                                strncpy(state.settings.m17_dest, ui_state.new_callsign, 10);
+                            state.settings.m17_dest[9] = '\0';
                             ui_state.edit_mode = false;
                             *sync_rtx = true;
                             vp_announceM17Info(NULL,  ui_state.edit_mode,
@@ -3196,73 +3194,6 @@ void ui_updateFSM(bool *sync_rtx)
                             else if(msg.keys & KEY_ESC)
                                 ui_state.edit_mode = false;
                             break;
-                        case M17_TX_POL:
-                            if (msg.keys & KEY_LEFT || msg.keys & KEY_RIGHT ||
-                                msg.keys & KEY_DOWN || msg.keys & KNOB_LEFT ||
-                                msg.keys & KEY_UP || msg.keys & KNOB_RIGHT)
-                            {
-                                state.settings.m17_tx_pol = !state.settings.m17_tx_pol;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_ENTER || msg.keys & KEY_ESC)
-                                ui_state.edit_mode = false;
-                            break;
-                        case M17_RX_POL:
-                            if (msg.keys & KEY_RIGHT || msg.keys & KEY_UP || msg.keys & KNOB_RIGHT)
-                            {
-                                state.settings.m17_polarity = (state.settings.m17_polarity + 1) % 3;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_LEFT || msg.keys & KEY_DOWN || msg.keys & KNOB_LEFT)
-                            {
-                                state.settings.m17_polarity = (state.settings.m17_polarity + 2) % 3;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_ENTER || msg.keys & KEY_ESC)
-                                ui_state.edit_mode = false;
-                            break;
-                        case M17_TX_ENGINE:
-                            if (msg.keys & KEY_LEFT || msg.keys & KEY_RIGHT ||
-                                msg.keys & KEY_DOWN || msg.keys & KNOB_LEFT ||
-                                msg.keys & KEY_UP || msg.keys & KNOB_RIGHT)
-                            {
-                                state.settings.m17_tx_engine = !state.settings.m17_tx_engine;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_ENTER || msg.keys & KEY_ESC)
-                                ui_state.edit_mode = false;
-                            break;
-                        case M17_RXALL:
-                            if (msg.keys & KEY_LEFT || msg.keys & KEY_RIGHT ||
-                                msg.keys & KEY_DOWN || msg.keys & KNOB_LEFT ||
-                                msg.keys & KEY_UP || msg.keys & KNOB_RIGHT)
-                            {
-                                state.settings.m17_rx_all = !state.settings.m17_rx_all;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_ENTER || msg.keys & KEY_ESC)
-                                ui_state.edit_mode = false;
-                            break;
-                        case M17_DEVTRIM:
-                            if (msg.keys & KEY_RIGHT || msg.keys & KEY_UP || msg.keys & KNOB_RIGHT)
-                            {
-                                if (state.settings.m17_dev_trim <= 36)
-                                    state.settings.m17_dev_trim += 4;
-                                else
-                                    state.settings.m17_dev_trim = 40;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_LEFT || msg.keys & KEY_DOWN || msg.keys & KNOB_LEFT)
-                            {
-                                if (state.settings.m17_dev_trim >= -36)
-                                    state.settings.m17_dev_trim -= 4;
-                                else
-                                    state.settings.m17_dev_trim = -40;
-                                *sync_rtx = true;
-                            }
-                            else if (msg.keys & KEY_ENTER || msg.keys & KEY_ESC)
-                                ui_state.edit_mode = false;
-                            break;
                     }
                 }
                 else
@@ -3272,16 +3203,6 @@ void ui_updateFSM(bool *sync_rtx)
                         if (ui_state.menu_selected == M17_REFLECTOR)
                         {
                             _ui_openReflectorMenu(false);
-                            break;
-                        }
-                        if (ui_state.menu_selected == M17_TXTEST)
-                        {
-                            state.channel.mode = OPMODE_M17;
-                            state.txDisable = false;
-                            state.ui_screen = MAIN_VFO;
-                            *sync_rtx = true;
-                            rtx_requestM17TxTest();
-                            vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
                             break;
                         }
 
@@ -3315,47 +3236,6 @@ void ui_updateFSM(bool *sync_rtx)
                             _ui_changeM17Can(+1);
                     else if((msg.keys & KEY_LEFT)  && (ui_state.menu_selected == M17_CAN))
                             _ui_changeM17Can(-1);
-                    else if((msg.keys & (KEY_LEFT | KEY_RIGHT)) && (ui_state.menu_selected == M17_TX_POL))
-                    {
-                        state.settings.m17_tx_pol = !state.settings.m17_tx_pol;
-                        *sync_rtx = true;
-                    }
-                    else if((msg.keys & KEY_RIGHT) && (ui_state.menu_selected == M17_RX_POL))
-                    {
-                        state.settings.m17_polarity = (state.settings.m17_polarity + 1) % 3;
-                        *sync_rtx = true;
-                    }
-                    else if((msg.keys & KEY_LEFT) && (ui_state.menu_selected == M17_RX_POL))
-                    {
-                        state.settings.m17_polarity = (state.settings.m17_polarity + 2) % 3;
-                        *sync_rtx = true;
-                    }
-                    else if((msg.keys & (KEY_LEFT | KEY_RIGHT)) && (ui_state.menu_selected == M17_TX_ENGINE))
-                    {
-                        state.settings.m17_tx_engine = !state.settings.m17_tx_engine;
-                        *sync_rtx = true;
-                    }
-                    else if((msg.keys & (KEY_LEFT | KEY_RIGHT)) && (ui_state.menu_selected == M17_RXALL))
-                    {
-                        state.settings.m17_rx_all = !state.settings.m17_rx_all;
-                        *sync_rtx = true;
-                    }
-                    else if((msg.keys & KEY_RIGHT) && (ui_state.menu_selected == M17_DEVTRIM))
-                    {
-                        if (state.settings.m17_dev_trim <= 36)
-                            state.settings.m17_dev_trim += 4;
-                        else
-                            state.settings.m17_dev_trim = 40;
-                        *sync_rtx = true;
-                    }
-                    else if((msg.keys & KEY_LEFT) && (ui_state.menu_selected == M17_DEVTRIM))
-                    {
-                        if (state.settings.m17_dev_trim >= -36)
-                            state.settings.m17_dev_trim -= 4;
-                        else
-                            state.settings.m17_dev_trim = -40;
-                        *sync_rtx = true;
-                    }
                     else if(msg.keys & KEY_ESC)
                     {
                         *sync_rtx = true;

@@ -63,11 +63,6 @@ typedef struct
     char     DSTAR_msg[21];            /**< D-Star RX slow-data text   */
 
     uint8_t  micGain;                  /**< Mic gain in dB (0..42)     */
-    uint8_t  m17Polarity;              /**< RX: 0=Auto, 1=Norm, 2=Inv  */
-    bool     m17TxPol;                 /**< TX: false=Norm, true=Inv   */
-    uint8_t  m17TxEngine;              /**< 0=FM-RAM RRC, 1=HW 4FSK    */
-    bool     m17RxAll;                 /**< Accept all M17 RX DSTs     */
-    int8_t   m17DevTrim;               /**< M17 deviation trim (-40..40%) */
     uint8_t  rxSave;                   /**< RX power save ratio (0..2) */
     bool     monitorEn;                /**< Force FM squelch open      */
     uint8_t  dtmfTone;                 /**< 0=off, 1..16=DTMF digit    */
@@ -183,10 +178,6 @@ bool rtx_isDualWatchHolding();
 
 /** Queue a one-shot APRS Bell 202 FM beacon transmission from the RTX thread. */
 void rtx_requestAprsBeacon();
-
-/** Queue a 2-second clean M17 TX diagnostic burst (LSF + valid frames, no mic). */
-void rtx_requestM17TxTest();
-bool rtx_consumeM17TxTest();
 
 #ifdef __cplusplus
 }

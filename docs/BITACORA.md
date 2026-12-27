@@ -315,3 +315,27 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** dstar_fec.c, dm32uv_dsp_test.cpp
 - **Verificación:** Con el FEC de MMDVMHost: la grabación del banco pasa de 1,12 % a 0,00 % de BER. 2444/2444 cuadros de un chip DVSI (en_GB.ambe) recodificados iguales. 13/13 pruebas unitarias, C-SKY compila. QEMU 4/4. SIN PROBAR en el radio.
 - **Siguiente paso:** Instalar con permiso de LW1EXU y mirar el BER en el hotspot
+
+## PASO #033 | 2026-12-27 07:58:17 -0300 | v0.4.7-dev | CODE — M17 reconstruido limpio sobre base mínima OpenRTX
+
+- **Contexto:** `repo:m17-limpio@0fa9934 (14 modificados)` | Binario: `371520 B (sha256:0c156c9611f5)`
+- **Detalle:** Bisección en hardware mostró M17 TX/RX directo OK en v0.3.0 y roto desde v0.4.6/prueba-conjunta. Causa raíz: streamType_t sin inicializar en el stack de rtx_thread (encType/encSubType/reserved con basura tras agrandar stack en v0.3.1/v0.4.0) y espera activa delayMs(1) en THREAD_PRIO_RT=3 esperando hd2mic_isRunning. Se limpia M17 a la base mínima OpenRTX: un único modulador FM-RAM RRC en DM-32UV (sin HW 4FSK ni hilo refill), sin polaridades/trim/rxAll/txTest en menú ni RTX, Settings->M17 reducido a 5 ítems estándar, streamType_t inicializado explícitamente, sleepFor(0,1) en vez de delayMs(1) y saneamiento de '_' en destino. Struct settings_t mantiene layout/tamaño exacto (192 B, EEPROM compatible).
+- **Archivos:** OpMode_M17.cpp, Modulator_HRC7000.cpp, radio_DM32UV.cpp, CMakeLists.txt, settings.h, rtx.h, rtx.cpp, threads.c, ui_default.h, ui.c, ui_menu.c, dm32uv_dsp_test.cpp
+- **Verificación:** Catch2 15/15 OK (incluye test LSF M17); C-SKY OK (371520 B, sha256 0c156c9611f5); QEMU 4/4 PASA (arranque/teclas/modos en correr-todo.sh y ajustes con script de main + DM32_LENTO=2, pad_conflict=0, heap libre 72632/77688 B); --revisar OK. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso explícito de LW1EXU, cargar build_dm32uv/openrtx_dm32uv.bin en el DM-32UV y probar M17 directo (146.510 MHz) y hotspot WPSD (433.850/438.850 MHz) a 50 mW, además de FM y D-Star.
+
+## PASO #034 | 2026-12-27 08:46:56 -0300 | v0.4.7-dev | CODE — M17 TX FM-RAM: corregir sobredesviación (devHz 1944->1200 en 0xF0A20) y orden M17 en banco
+
+- **Contexto:** `repo:m17-limpio@d8be633 (7 modificados)` | Binario: `371864 B (sha256:f6c0af57aecc)`
+- **Detalle:** Prueba contra hotspot WPSD (que sí recibe TYT M17 y D-Star del DM-32UV) mostró que DM-32UV M17 RX anda bien pero TX no entra al WPSD. Causa hallada en hrc7000_dm32.cpp: D-Star GMSK usa FM_DEV_COEF=0xF0A25 (12.5 kHz) + devHz=1200 (±1.2 kHz), mientras M17 FM-RAM usaba FM_DEV_COEF=0xF0A20 (25 kHz, 2x ganancia) + devHz=1944 (1.62x), saliendo pasado a ~±3.9 kHz en vez de ±2.4 kHz. Se fija baseDev=1200 sobre 0xF0A20 (±2.4 kHz exacto) y se agrega orden M17 [d=] [nar=] [inv=] al banco serie por cable en rtx.cpp (sin tocar menús ni EEPROM) para calibrar fino contra WPSD si hiciera falta.
+- **Archivos:** hrc7000_dm32.h, hrc7000_dm32.cpp, radio_DM32UV.cpp, OpMode_M17.cpp, rtx.cpp
+- **Verificación:** Catch2 15/15 OK; C-SKY OK (371864 B, sha256 f6c0af57aecc); QEMU 4/4 PASA (pad_conflict=0); --revisar OK. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso explícito de LW1EXU, cargar build_dm32uv/openrtx_dm32uv.bin y probar M17 TX contra el hotspot WPSD a 50 mW.
+
+## PASO #035 | 2026-12-27 18:07:51 -0300 | v0.4.7-dev | TEST — M17 TX al hotspot: revisión de lo hecho y de la hipótesis de la desviación
+
+- **Contexto:** `repo:m17-limpio@42d7bd3 (1 modificados)` | Binario: `371864 B (sha256:f6c0af57aecc)`
+- **Detalle:** Corrige los pasos #033 y #034. (1) Con streamType_t en cero y sleepFor cargados (0c156c96), LW1EXU: recibe, pero no transmite; son arreglos válidos, no la causa. (2) La búsqueda por versiones no sirve en directo: se hizo contra un TYT que LW1EXU después vio que no recibía en ningún modo. Al hotspot no entró en ninguna versión con resultado informado (v0.3.0, v0.4.6, prueba-conjunta, m17-limpio); de la v0.3.2 no hubo resultado. (3) Simulación en la PC de la forma de onda del firmware contra un receptor de umbral fijo como el ADF7021 de los hotspots: con 3,9 kHz los sync salen exactos y hay cerca de 6 % de bits mal, o sea que se vería algo en el registro; por debajo de unos 2,2 kHz no sale ningún sync exacto y no se ve nada. El silencio se parece más a poca desviación que a exceso, y en ese caso bajar a 1200 empeora. Que 0xF0A20 duplique a 0xF0A25 nunca se midió, y el paso #033 del PR 9 ya mostró que RF_MOD_BIAS no escala en proporción. Falta saber si en M17 sale portadora.
+- **Archivos:** docs/BITACORA.md
+- **Verificación:** Solo PC: simulación propia con la tabla m17_rrc_pulse del firmware. El binario f6c0af57 del paso #034 no se cargó
+- **Siguiente paso:** LW1EXU confirma si hay portadora en M17 y quién transmitió el registro de WPSD de las 8:41; después, una versión de medición con varios niveles
