@@ -11,7 +11,7 @@ Necesita gcc, git, numpy y scipy. La primera vez baja a ~/.cache/banco-dstar las
 voces y las herramientas de comparación, que no son parte de este repositorio:
   - va3bpf/dmr-vocoder: voces de prueba (THCHS-30, Apache 2.0) y el codificador de
     OpenDMR, que se ejecuta aparte y solo para comparar (no se copia su código);
-  - szechyjs/mbelib: decodificador AMBE de referencia (ISC);
+  - szechyjs/mbelib: decodificador AMBE libre (ISC); no coincide con los radios Icom;
   - g4klx/ircDDBGateway: voz codificada por chips AMBE comerciales;
   - PESQ, ITU-T P.862 (solo para evaluación).
 
@@ -36,7 +36,10 @@ from scipy.signal import butter, lfilter, resample_poly, sosfiltfilt
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "banco-dstar")
-VOC = os.path.join(CACHE, "dmr-vocoder")
+# Versión fija: desde esta, el receptor de OpenDMR sigue las reglas medidas en un IC-705.
+# Las anteriores, y mbelib, siguen otras, y con ellas una voz mala en un Icom mide bien.
+VOC_REV = "acc30fbb6d6dc6f9e6251fa011eafb56e56bf074"
+VOC = os.path.join(CACHE, "dmr-vocoder-" + VOC_REV[:7])
 BIN = os.path.join(VOC, "bin")
 CHIP = os.path.join(CACHE, "ircDDBGateway", "Data")
 IDIOMAS = ("es_ES", "en_GB", "fr_FR", "it_IT", "de_DE")
@@ -60,7 +63,9 @@ def preparar():
     for repo, destino in (("va3bpf/dmr-vocoder", VOC), ("g4klx/ircDDBGateway", os.path.dirname(CHIP))):
         if not os.path.isdir(destino):
             print("Bajando", repo, flush=True)
-            correr("git", "clone", "-q", "--depth", "1", "https://github.com/" + repo, destino)
+            correr("git", "clone", "-q", "https://github.com/" + repo, destino)
+            if destino == VOC:
+                correr("git", "-C", VOC, "checkout", "-q", VOC_REV)
     if not os.path.exists(os.path.join(BIN, "dstar_mbelib")):
         print("Preparando las herramientas de comparación", flush=True)
         correr("sh", "fetch_refs.sh", cwd=VOC)

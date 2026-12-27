@@ -10,12 +10,16 @@
 #include "dstar_vocoder.h"
 #include "dstar_ambe_tables.h"
 #include "dstar_enc_tables.h"
+#include "dstar_pitch_tables.h"
 #include <limits.h>
 #include <string.h>
 
 #define Q11            2048
 #define VOICE_GAIN_Q11 5751   /* log2(7) in Q11 */
-#define PREDICT_Q15    21299  /* 0.65 in Q15 */
+/* D-STAR radios use DVSI's chip, whose rules differ from mbelib's in the pitch,
+ * the number of harmonics, the prediction and the gain. The numbers are the ones
+ * VA3BPF measured on an IC-705 (OpenDMR issue 760); no OpenDMR code is used. */
+#define PREDICT_Q15    26214  /* 0.80 in Q15: share of the last frame's spectrum */
 
 /* Encoder analysis */
 #define ENC_FIT_BINS   128    /* pitch refinement looks at harmonics up to 2 kHz */
@@ -268,7 +272,7 @@ static unsigned vq_nearest(const int32_t *target, const int16_t *tbl,
 
 static unsigned find_pitch_index(uint16_t targetPeriod4)
 {
-    unsigned lo = 0u, hi = 119u;
+    unsigned lo = 0u, hi = DSTAR_PITCHES - 1u;
     while (lo < hi) {
         unsigned mid = (lo + hi) >> 1;
         if (period4[mid] < targetPeriod4)
@@ -753,12 +757,11 @@ static void enc_quantize(dstar_vocoder_t *v, const int32_t *logm, unsigned L,
         num += w[l] * (logm[l] - (shape[l] - avg));
         den += w[l];
     }
-    int32_t delta = num / den + halfLog - (v->encGamma >> 1);
+    int32_t delta = (num / den + halfLog) >> 1; /* the gain has no memory */
     b[2] = (uint16_t)vq_nearest(&delta, gain, 64u, 1u, 1u, 1u);
 
-    int32_t gamma = gain[b[2]] + (v->encGamma >> 1);
+    int32_t gamma = 2 * gain[b[2]];
     v->encL = (uint8_t)L;
-    v->encGamma = sat16(gamma);
     for (unsigned l = 0u; l < L; ++l)
         v->encLogm[l] = sat16(shape[l] - avg + gamma - halfLog);
 }
@@ -810,7 +813,6 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
         b[0] = 124u;
         pack_fields(b, bits);
         v->encL = 0u;
-        v->encGamma = 0;
         v->encCand.n = 0u;
         v->prevVoicingMask = 0u;
         return;
@@ -839,7 +841,7 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
     bool pitched = (ci >= 0) && (cand.corr[ci] > 11469); /* 0.35 */
     if (pitched) {
         uint32_t w = enc_refine(s, cand.period[ci]);
-        v->prevPeriod4 = (uint16_t)clamp32((int32_t)((UINT64_C(1) << 34) / w), 80, 492);
+        v->prevPeriod4 = (uint16_t)clamp32((int32_t)((UINT64_C(1) << 34) / w), 77, 490);
     } else if (v->prevPeriod4 == 0u) {
         v->prevPeriod4 = 160u;
     }
@@ -847,7 +849,7 @@ void dstar_vocoder_encode(dstar_vocoder_t *v,
     if (pitched) { /* the best of the table's three nearest */
         unsigned near = b[0];
         uint32_t best = UINT32_MAX;
-        for (unsigned i = (near > 0u) ? near - 1u : 0u; i <= near + 1u && i < 120u; ++i) {
+        for (unsigned i = (near > 0u) ? near - 1u : 0u; i <= near + 1u && i < DSTAR_PITCHES; ++i) {
             uint32_t e = enc_fit(s, w0[i], DSTAR_MAX_HARM, ENC_FIT_BINS, NULL);
             if (e < best) {
                 best = e;
@@ -910,12 +912,11 @@ static bool dequantize_frame(dstar_vocoder_t *v,
     unpack_fields(bits, b);
     *isSilence = false;
 
-    if (b[0] >= 120u) {
+    if (b[0] >= DSTAR_PITCHES) {
         if (b[0] == 125u)
             return false; /* explicit bad/erasure frame */
         memset(out, 0, sizeof(*out));
         v->decL = 0u;
-        v->decGamma = 0;
         *isSilence = true;
         return true;
     }
@@ -924,10 +925,9 @@ static bool dequantize_frame(dstar_vocoder_t *v,
     int32_t shape[DSTAR_MAX_HARM];
     int32_t avg = rebuild_shape(v->decLogm, v->decL, L, b, shape);
 
-    int32_t gamma = gain[b[2]] + (v->decGamma >> 1);
+    int32_t gamma = 2 * gain[b[2]];
     int32_t offset = gamma - (fast_log2_q11(L) >> 1) - avg / (int32_t)L;
     v->decL = (uint8_t)L;
-    v->decGamma = sat16(gamma);
 
     out->L = (uint8_t)L;
     out->w0 = w0[b[0]];
@@ -956,7 +956,6 @@ void dstar_vocoder_decode(dstar_vocoder_t *v,
             memset(pcm, 0, DSTAR_PCM_FRAME * sizeof(int16_t));
             v->prevDec.L = 0u;
             v->decL = 0u;
-            v->decGamma = 0;
             return;
         }
         cur = v->prevDec;

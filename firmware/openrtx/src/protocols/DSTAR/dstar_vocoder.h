@@ -48,11 +48,9 @@ typedef struct {
     /* Quantizer / dequantizer prediction history */
     int16_t  encLogm[DSTAR_MAX_HARM];
     uint8_t  encL;
-    int16_t  encGamma;
 
     int16_t  decLogm[DSTAR_MAX_HARM];
     uint8_t  decL;
-    int16_t  decGamma;
 
     /* Encoder analysis history */
     int16_t  inHist[ENC_X_HIST];  /* DC-free input before the current frame */
