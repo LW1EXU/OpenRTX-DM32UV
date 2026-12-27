@@ -21,8 +21,9 @@ Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0
 | `v0.4.2` | usada en el handy, anduvo | Menú Satélites instantáneo: caché completa de 1 h (lista + `sat_pass_t`/arco), apertura y retorno `ESC` en 0 ms, `sgp4_sin_el_fast` (~10× más rápido en C-SKY sin FPU) y deduplicación por NORAD | etiqueta `v0.4.2`, `releases/v0.4.2/` |
 | `v0.4.3` | usada en el handy, anduvo | Fix jitter GPS en Satélites: enclavamiento GPS anti-jitter + actualización automática de ubicación/pases cada **25 min** + actualización manual con `*` | etiqueta `v0.4.3`, `releases/v0.4.3/` |
 | `v0.4.4` | usada en el handy, anduvo | Calibración audio TX D-Star AMBE-2400: escala 0 dB `logAmp` sin saturación `b[2]=62`, detector voicing armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC por RMS | etiqueta `v0.4.4`, `releases/v0.4.4/` |
-| **`v0.4.5`** (igual a `v0.4.5-alpha.1`) | **recomendada, actual en `main`** | Codificador de voz D-Star nuevo con realce de agudos, banco de audio en la PC (`tests/dstar/`) y comandos `MIC` | etiqueta `v0.4.5`, `releases/v0.4.5/` |
-| `v0.4.6+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
+| `v0.4.5` (igual a `v0.4.5-alpha.1`) | usada en el handy, anduvo | Codificador de voz D-Star nuevo con realce de agudos, banco de audio en la PC (`tests/dstar/`) y comandos `MIC` | etiqueta `v0.4.5`, `releases/v0.4.5/` |
+| **`v0.4.6`** | **recomendada, actual en `main`** | Voz de D-Star con las reglas del chip DVSI, al transmitir y al recibir | etiqueta `v0.4.6`, `releases/v0.4.6/` |
+| `v0.4.7+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
 | `v0.5.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
 
 ## Ramas de archivo

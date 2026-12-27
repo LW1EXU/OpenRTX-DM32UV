@@ -53,7 +53,7 @@ int main(int argc, char **argv)
                 unpack_fields(bits, b);
                 for (unsigned k = 0; k < 8u; ++k)
                     bands |= (unsigned)voicing[b[1]][k] << k;
-                printf("%u %u %u %u\n", b[0], (b[0] < 120u) ? period4[b[0]] : 0u, bands, b[2]);
+                printf("%u %u %u %u\n", b[0], (b[0] < sizeof(period4) / sizeof(period4[0])) ? period4[b[0]] : 0u, bands, b[2]);
             } else {
                 dstar_vocoder_decode(&voc, ok ? bits : NULL, pcm);
                 fwrite(pcm, sizeof(int16_t), DSTAR_PCM_FRAME, out);

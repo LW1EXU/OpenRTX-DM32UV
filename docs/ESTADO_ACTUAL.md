@@ -1,8 +1,8 @@
 # Estado Actual del Proyecto — OpenRTX Baofeng DM-32UV
 
-**Última actualización:** 2026-12-25  
-**Última versión estable, en `main` y en el handy:** **`v0.4.5`** (`openrtx-dm32uv-v0.4.5.bin`, `369 792 B`, `SHA-256: 87eaa6b3f210dc94...`, 91 sectores verificados en 28 s).  
-**Versión de referencia:** `v0.4.5`. LW1EXU usó las v0.3.2 a v0.4.5 en su radio y anduvieron (la v0.4.5, en FM y D-Star).  
+**Última actualización:** 2026-12-27  
+**Última versión estable, en `main` y en el handy:** **`v0.4.6`** (`openrtx-dm32uv-v0.4.6.bin`, `369 760 B`, `SHA-256: 3e4b671fb22b273c...`, 91 sectores verificados en 28 s).  
+**Versión de referencia:** `v0.4.6`. LW1EXU usó las v0.3.2 a v0.4.6 en su radio y anduvieron (la v0.4.6, en D-Star).  
 **Repositorio:** reorganizado el 2026-12-25 (guías nuevas, historial aparte, autoría unificada). El código del firmware no cambió.  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
@@ -31,7 +31,7 @@
 | Estabilidad RTOS, `rxSleeping` y apagado con perilla | **OK (`v0.4.0`)** | `wakeFdIfSleeping()`, `dstarOk`/`lsfOk` limpios al cambiar de modo, apagado *lock-free*. |
 | FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
 | TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, beeps FIFO 16 muestras. |
-| D-Star RX / TX (*clean-room* GPLv3) | **OK (`v0.4.5`)** | RF verificado 0.0% BER (ID-51a + WPSD, 1431/1431 RX limpias, `maxUs = 4.0 ms`). En `v0.4.4`: calibración 0 dB `logAmp`, voicing MBE armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC RMS. **`v0.4.5`:** codificador nuevo (PESQ 2,98 contra 2,16 en la PC), 369 792 B, stack del worker 12 288 B, máximo medido 8 ms por cuadro de 20 ms. |
+| D-Star RX / TX (*clean-room* GPLv3) | **OK (`v0.4.6`)** | RF verificado 0.0% BER (ID-51a + WPSD, 1431/1431 RX limpias, `maxUs = 4.0 ms`). En `v0.4.4`: calibración 0 dB `logAmp`, voicing MBE armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC RMS. **`v0.4.5`:** codificador nuevo (PESQ 2,98 contra 2,16 en la PC), 369 792 B, stack del worker 12 288 B, máximo medido 8 ms por cuadro de 20 ms. **`v0.4.6`:** reglas del chip DVSI al codificar y decodificar (PESQ 3,00 al transmitir, 2,54 al recibir). |
 | Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Flasheado (`v0.4.3`)** | Enclavamiento GPS anti-jitter + refresco automático de GPS/pases cada **25 min** (y manual con `*`), apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
 | APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |

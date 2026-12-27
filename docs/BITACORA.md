@@ -235,3 +235,19 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.5/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio. M17, APRS y satélites sin volver a probar (código igual a v0.4.4)
 - **Siguiente paso:** Comparar el audio con OpenDMR
+
+## PASO #029 | 2026-12-27 07:29:37 +0000 | v0.4.5+ | CODE — D-Star: reglas del chip DVSI en lugar de las de mbelib
+
+- **Contexto:** `repo:claude/project-thread-79d4x5@f9555bc (0 modificados)` | Binario: `369760 B (sha256:3e4b671fb22b)`
+- **Detalle:** VA3BPF midió en un IC-705 (OpenDMR #760) que el decodificador de DVSI no sigue a mbelib en D-Star: f0 = 2^(-(b0+195,626)/45,938), L = 0,4627/f0 (mínimo 9), predicción 0,80 en lugar de 0,65 y ganancia 2 x Dg sin memoria. Se aplican los números en código propio, al transmitir y al recibir. La ganancia sin memoria se confirmó aparte con voz de chips comerciales (ircDDBGateway): no rebota después de cada subida. Tono, armónicos y predicción faltan confirmar en el 705. El realce de agudos queda en 0,9: con las reglas nuevas sigue siendo, de los valores entre 0 y 0,9, el más parecido a la voz del 705. El banco fija la versión del receptor de comparación.
+- **Archivos:** firmware/openrtx/src/protocols/DSTAR/, tests/dstar/
+- **Verificación:** Banco PASA: PESQ 3,00 (v0.4.5 1,88; OpenDMR 2,97) con las reglas medidas. 13/13 pruebas unitarias. C-SKY compila (369 760 B). QEMU 4/4 con los tiempos ampliados; con los normales fallaron arranque, teclas y ajustes por la PC lenta. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y comparar con el IC-705 al transmitir y al recibir
+
+## PASO #030 | 2026-12-27 07:40:41 +0000 | v0.4.6 | CAMPO — v0.4.6 estable: D-Star con las reglas del chip DVSI, probada en el radio
+
+- **Contexto:** `repo:claude/project-thread-79d4x5@df3e159 (9 modificados)` | Binario: `369760 B (sha256:3e4b671fb22b)`
+- **Detalle:** Mismo binario de prueba instalado el 2026-12-27 (91 sectores verificados, 28 s). LW1EXU: funciona perfecto; pidió publicarla como estable. No detalló transmisión y recepción por separado.
+- **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
+- **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
+- **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
