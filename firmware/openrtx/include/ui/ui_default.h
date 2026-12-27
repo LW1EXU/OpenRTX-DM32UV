@@ -171,13 +171,7 @@ enum settingsM17Items
     M17_METATEXT,
     M17_CAN,
     M17_CAN_RX,
-    M17_TX_POL,
-    M17_RX_POL,
-    M17_TX_ENGINE,
-    M17_RXALL,
-    M17_DEVTRIM,
-    M17_REFLECTOR,
-    M17_TXTEST
+    M17_REFLECTOR
 };
 
 #ifdef CONFIG_DSTAR

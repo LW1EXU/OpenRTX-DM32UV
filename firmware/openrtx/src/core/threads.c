@@ -150,11 +150,6 @@ void *ui_threadFunc(void *arg)
             rtx_cfg.txTone      = ctcss_tone[state.channel.fm.txTone];
             rtx_cfg.toneEn      = state.tone_enabled;
             rtx_cfg.micGain     = state.settings.mic_gain;
-            rtx_cfg.m17Polarity = state.settings.m17_polarity;
-            rtx_cfg.m17TxPol    = (state.settings.m17_tx_pol != 0u);
-            rtx_cfg.m17TxEngine = state.settings.m17_tx_engine;
-            rtx_cfg.m17RxAll    = (state.settings.m17_rx_all != 0u);
-            rtx_cfg.m17DevTrim  = state.settings.m17_dev_trim;
             rtx_cfg.rxSave      = state.settings.rx_save;
             rtx_cfg.monitorEn   = state.monitor_en;
             rtx_cfg.dtmfTone    = state.dtmf_tone;

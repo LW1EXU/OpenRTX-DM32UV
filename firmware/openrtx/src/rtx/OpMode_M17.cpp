@@ -28,11 +28,6 @@ extern mod17Calib_t mod17CalData;
 #include "drivers/baseband/hrc7000_dm32.h"
 extern "C" bool hd2mic_isRunning(void);
 static M17::FrameDecoder m17ProbeDec;
-#endif
-
-static bool m17TxTestActive = false;
-static uint8_t m17TxTestFramesLeft = 0;
-#ifdef PLATFORM_DM32UV
 static bool m17AutoInv = false;
 #endif
 /* Standard Codec2 3200 silence frame (8 bytes) */
@@ -71,7 +66,6 @@ void OpMode_M17::disable()
 {
     startRx = false;
     startTx = false;
-    m17TxTestActive = false;
     platform_ledOff(GREEN);
     platform_ledOff(RED);
     codec_stop(rxAudioPath);
@@ -110,11 +104,8 @@ void OpMode_M17::update(rtxStatus_t *const status, const bool newCfg)
     invertTxPhase = true;
     invertRxPhase = true;
     #elif defined(PLATFORM_DM32UV)
-    /* Independent TX & RX polarity:
-     *   TX: m17TxPol (false = Norm, true = Inv)
-     *   RX: m17Polarity (0 = Auto per-frame, 1 = Norm, 2 = Inv) */
-    invertTxPhase = status->m17TxPol;
-    invertRxPhase = (status->m17Polarity == 2u);
+    invertTxPhase = false;
+    invertRxPhase = false;
     #endif
 
     // Main FSM logic
@@ -172,13 +163,8 @@ void OpMode_M17::offState(rtxStatus_t *const status)
         return;
     }
 
-    if((status->txDisable == 0)
-       && (platform_getPttStatus() || m17TxTestActive || rtx_consumeM17TxTest()))
+    if((status->txDisable == 0) && platform_getPttStatus())
     {
-        if (!platform_getPttStatus() && !m17TxTestActive) {
-            m17TxTestActive = true;
-            m17TxTestFramesLeft = 45u; /* ~1.8s clean diagnostic burst */
-        }
         startTx = true;
         status->opStatus = TX;
         return;
@@ -186,7 +172,6 @@ void OpMode_M17::offState(rtxStatus_t *const status)
 
     // Nothing to transmit after all (PTT already released or TX disabled in the
     // meantime): go back to RX, otherwise the receiver stays off.
-    m17TxTestActive = false;
     startRx = true;
 
     // Sleep for 30ms if there is nothing else to do in order to prevent the
@@ -236,7 +221,7 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
         {
 #ifdef PLATFORM_DM32UV
             auto softFrame = demodulator.getSoftFrame();
-            if ((status->m17Polarity == 0u) && m17AutoInv)
+            if (m17AutoInv)
             {
                 for (auto &s : softFrame)
                     s = static_cast<int8_t>((s == -128) ? 127 : -s);
@@ -245,10 +230,10 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
             auto lsf       = decoder.getLsf();
 
             /* Auto-polarity fallback: in M17, Stream syncword (0xFF5D) is the
-             * exact sign-inversion of LSF syncword (0x55F7). When RX Pol is
-             * Auto (0) and the normal soft decode fails LSF validity, negate
-             * all 192 soft symbols and latch auto-inversion for the call. */
-            if ((status->m17Polarity == 0u) && (!lsf.valid()))
+             * exact sign-inversion of LSF syncword (0x55F7). If the normal
+             * soft decode fails LSF validity, try negated soft symbols and
+             * latch auto-inversion for the call. */
+            if (!lsf.valid())
             {
                 auto invSoft = softFrame;
                 for (auto &s : invSoft)
@@ -328,10 +313,8 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
 
                 // Check if the destination callsign of the incoming transmission
                 // matches ours, our configured destination, a reflector, or
-                // RX-all mode is enabled (default on DM-32UV so reflector
-                // traffic with DST = "M17-XXX A" is never muted).
-                bool callMatch = status->m17RxAll
-                               || (Callsign(status->source_address) == dst)
+                // broadcast/special (ALL, INFO, ECHO).
+                bool callMatch = (Callsign(status->source_address) == dst)
                                || (Callsign(status->destination_address) == dst)
                                || (strncmp(static_cast<const char *>(dst), "M17-", 4) == 0)
                                || dst.isSpecial();
@@ -368,13 +351,8 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
 
     // Leave RX only if TX is allowed: with the PTT held on a busy (BCL), timed
     // out (TOT) or RX-only channel the receiver has to keep running.
-    if((status->txDisable == 0)
-       && (platform_getPttStatus() || rtx_consumeM17TxTest()))
+    if((status->txDisable == 0) && platform_getPttStatus())
     {
-        if (!platform_getPttStatus()) {
-            m17TxTestActive = true;
-            m17TxTestFramesLeft = 45u;
-        }
         demodulator.stopBasebandSampling();
         locked = false;
         status->opStatus = OFF;
@@ -409,14 +387,20 @@ void OpMode_M17::txState(rtxStatus_t *const status)
         lsf.clear();
         lsf.setSource(status->source_address);
 
-        Callsign dst(status->destination_address);
-        if(!dst.isEmpty())
-            lsf.setDestination(dst);
+        if ((status->destination_address[0] != '\0')
+            && (status->destination_address[0] != '_'))
+        {
+            Callsign dst(status->destination_address);
+            if (!dst.isEmpty())
+                lsf.setDestination(dst);
+        }
 
-        streamType_t type;
-        type.fields.dataMode = DATAMODE_STREAM;     // Stream
-        type.fields.dataType = DATATYPE_VOICE;      // Voice data
-        type.fields.CAN      = status->can;             // Channel access number
+        streamType_t type{};
+        type.fields.dataMode   = DATAMODE_STREAM;   // Stream
+        type.fields.dataType   = DATATYPE_VOICE;    // Voice data
+        type.fields.encType    = ENCRYPTION_NONE;
+        type.fields.encSubType = META_TEXT;
+        type.fields.CAN        = status->can;       // Channel access number
 
         lsf.setType(type);
 
@@ -433,21 +417,18 @@ void OpMode_M17::txState(rtxStatus_t *const status)
         encoder.reset();
         encoder.encodeLsf(lsf, m17Frame);
 
-        if (!m17TxTestActive) {
-            txAudioPath = audioPath_request(SOURCE_MIC, SINK_MCU, PRIO_TX);
-            codec_startEncode(txAudioPath);
+        txAudioPath = audioPath_request(SOURCE_MIC, SINK_MCU, PRIO_TX);
+        codec_startEncode(txAudioPath);
 #ifdef PLATFORM_DM32UV
-            /* Wait until hd2mic_start() finishes configuring PCM bridge BEFORE
-             * radio_enableTx() starts FM_PTT / 4FSK (eliminates AUDIO_BUFFER_CLR race). */
-            for (int w = 0; (w < 35) && !hd2mic_isRunning(); ++w)
-                delayMs(1);
+        /* Yield briefly so codecThread (prio 2) runs hd2mic_start() before
+         * radio_enableTx() activates FM_PTT (eliminates AUDIO_BUFFER_CLR race). */
+        for (int w = 0; (w < 35) && !hd2mic_isRunning(); ++w)
+            sleepFor(0, 1);
 #endif
-        }
         radio_enableTx();
         if (radio_getStatus() != TX) {
             /* TX refused (e.g. out-of-band frequency, PLL unlocked, txDisable):
              * abort immediately so RED LED never sticks on without RF. */
-            m17TxTestActive = false;
             codec_stop(txAudioPath);
             audioPath_release(txAudioPath);
             startRx = true;
@@ -458,7 +439,6 @@ void OpMode_M17::txState(rtxStatus_t *const status)
 
         modulator.invertPhase(invertTxPhase);
         if (!modulator.start()) {
-            m17TxTestActive = false;
             radio_disableRtx();
             codec_stop(txAudioPath);
             audioPath_release(txAudioPath);
@@ -473,48 +453,34 @@ void OpMode_M17::txState(rtxStatus_t *const status)
     payload_t dataFrame;
     bool      lastFrame = false;
 
-    if (m17TxTestActive) {
-        /* Clean diagnostic burst: valid Codec2 silence frames, zero mic/codec dependency */
-        memcpy(dataFrame.data(),     m17Codec2Silence, 8);
+    /* Wait up to 38 ms for two 8-byte Codec2 speech frames; if Codec2 lags,
+     * substitute clean silence rather than starving the 4FSK modulator. */
+    bool got1 = false, got2 = false;
+    long long deadline = getTick() + 38;
+    while (!got1 && (getTick() < deadline)) {
+        if (codec_popFrame(dataFrame.data(), false) == 0)
+            got1 = true;
+        else
+            sleepFor(0, 2);
+    }
+    if (!got1)
+        memcpy(dataFrame.data(), m17Codec2Silence, 8);
+
+    while (!got2 && (getTick() < deadline)) {
+        if (codec_popFrame(dataFrame.data() + 8, false) == 0)
+            got2 = true;
+        else
+            sleepFor(0, 2);
+    }
+    if (!got2)
         memcpy(dataFrame.data() + 8, m17Codec2Silence, 8);
-        if (m17TxTestFramesLeft > 0u)
-            m17TxTestFramesLeft--;
-        if (m17TxTestFramesLeft == 0u) {
-            lastFrame = true;
-            m17TxTestActive = false;
-            startRx = true;
-            status->opStatus = OFF;
-        }
-    } else {
-        /* Wait up to 38 ms for two 8-byte Codec2 speech frames; if Codec2 lags,
-         * substitute clean silence rather than starving the 4FSK modulator. */
-        bool got1 = false, got2 = false;
-        long long deadline = getTick() + 38;
-        while (!got1 && (getTick() < deadline)) {
-            if (codec_popFrame(dataFrame.data(), false) == 0)
-                got1 = true;
-            else
-                sleepFor(0, 2);
-        }
-        if (!got1)
-            memcpy(dataFrame.data(), m17Codec2Silence, 8);
 
-        while (!got2 && (getTick() < deadline)) {
-            if (codec_popFrame(dataFrame.data() + 8, false) == 0)
-                got2 = true;
-            else
-                sleepFor(0, 2);
-        }
-        if (!got2)
-            memcpy(dataFrame.data() + 8, m17Codec2Silence, 8);
-
-        if((platform_getPttStatus() == false) || (status->txDisable != 0)
-           || (state.devStatus != RUNNING))
-        {
-            lastFrame = true;
-            startRx   = true;
-            status->opStatus = OFF;
-        }
+    if((platform_getPttStatus() == false) || (status->txDisable != 0)
+       || (state.devStatus != RUNNING))
+    {
+        lastFrame = true;
+        startRx   = true;
+        status->opStatus = OFF;
     }
 
     encoder.encodeStreamFrame(dataFrame, m17Frame, lastFrame);

@@ -5,25 +5,121 @@
  *
  * M17 modulator for HR_C7000 targets (CONFIG_M17_HW_MODULATOR).
  *
- * - On DM-32UV: dynamically supports BOTH TX backends selected in Settings -> M17:
- *     Engine 0 (FM-RAM RRC): wideband 25 kHz FM-RAM polyphase RRC (alpha=0.5)
- *                            driven by hardware IRQ 29 at 8 kHz.
- *     Engine 1 (HW 4FSK):    HR_C7000 native silicon 4FSK PHY_CONTINUOUS
- *                            modulator (fsk4Hrc7000, 36-byte banks @ 30 ms).
- * - On HD2 (and other HR_C7000 targets): uses HW 4FSK (fsk4Hrc7000).
+ * - On DM-32UV: wideband 25 kHz FM-RAM polyphase RRC (alpha=0.5) driven by
+ *   hardware IRQ 29 at 8 kHz (no extra refill thread).
+ * - On HD2 (and other HR_C7000 targets): native HW 4FSK (fsk4Hrc7000).
  */
 
 #include "protocols/M17/Modulator.hpp"
-#include "drivers/baseband/fsk4Hrc7000.h"
 #include "interfaces/radio.h"
+
+#ifdef PLATFORM_DM32UV
+
+#include "drivers/baseband/hrc7000_dm32.h"
+
+using namespace M17;
+
+static constexpr size_t PREAMBLE_FRAMES = 4;   // 160 ms
+static constexpr uint8_t PREAMBLE_BYTE = 0x77; // +3, -3, +3, -3
+
+static inline int8_t dibitToLevel(uint8_t dibit, bool invert)
+{
+    int8_t lvl = 1;
+    switch (dibit & 3u) {
+        case 0u: lvl = 1;  break; // 00 -> +1
+        case 1u: lvl = 3;  break; // 01 -> +3
+        case 2u: lvl = -1; break; // 10 -> -1
+        default: lvl = -3; break; // 11 -> -3
+    }
+    return invert ? static_cast<int8_t>(-lvl) : lvl;
+}
+
+Modulator::Modulator()
+{
+}
+
+Modulator::~Modulator()
+{
+    terminate();
+}
+
+void Modulator::init()
+{
+    txRunning = false;
+    invPhase = false;
+}
+
+void Modulator::terminate()
+{
+    if (txRunning == false)
+        return;
+
+    hrc7000_dm32_m17_stop();
+    txRunning = false;
+}
+
+bool Modulator::start()
+{
+    if (txRunning)
+        return true;
+
+    if (radio_getStatus() != TX)
+        return false;
+
+    if (!hrc7000_dm32_m17_is_active())
+        return false;
+
+    txRunning = true;
+    return true;
+}
+
+void Modulator::sendPreamble()
+{
+    frame_t preamble;
+    preamble.fill(PREAMBLE_BYTE);
+
+    for (size_t i = 0; i < PREAMBLE_FRAMES; i++)
+        sendFrame(preamble);
+}
+
+void Modulator::sendFrame(const frame_t &frame)
+{
+    if (txRunning == false)
+        return;
+
+    int8_t syms[FRAME_SYMBOLS];
+    size_t idx = 0;
+    for (size_t i = 0; i < frame.size(); ++i) {
+        uint8_t b = frame[i];
+        syms[idx++] = dibitToLevel((b >> 6) & 3u, invPhase);
+        syms[idx++] = dibitToLevel((b >> 4) & 3u, invPhase);
+        syms[idx++] = dibitToLevel((b >> 2) & 3u, invPhase);
+        syms[idx++] = dibitToLevel(b & 3u, invPhase);
+    }
+    hrc7000_dm32_m17_push_symbols(syms, FRAME_SYMBOLS);
+}
+
+void Modulator::stop()
+{
+    if (txRunning == false)
+        return;
+
+    hrc7000_dm32_m17_stop();
+    txRunning = false;
+}
+
+void Modulator::invertPhase(const bool status)
+{
+    invPhase = status;
+}
+
+#else /* !PLATFORM_DM32UV: HD2 and other HR_C7000 targets */
+
+#include "drivers/baseband/fsk4Hrc7000.h"
 #include "core/threads.h"
 #include <pthread.h>
 #include <cstring>
 #include <ctime>
-
-#ifdef PLATFORM_DM32UV
-#include "drivers/baseband/hrc7000_dm32.h"
-#endif
 
 using namespace M17;
 
@@ -46,21 +142,6 @@ static int64_t startTime;
 static pthread_t refillThread;
 static pthread_mutex_t fifoMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t fifoCond = PTHREAD_COND_INITIALIZER;
-#ifdef PLATFORM_DM32UV
-static bool useFmRam = false;
-
-static inline int8_t dibitToLevel(uint8_t dibit, bool invert)
-{
-    int8_t lvl = 1;
-    switch (dibit & 3u) {
-        case 0u: lvl = 1;  break; // 00 -> +1
-        case 1u: lvl = 3;  break; // 01 -> +3
-        case 2u: lvl = -1; break; // 10 -> -1
-        default: lvl = -3; break; // 11 -> -3
-    }
-    return invert ? static_cast<int8_t>(-lvl) : lvl;
-}
-#endif
 
 static int64_t timeNs()
 {
@@ -165,9 +246,6 @@ void Modulator::init()
 {
     txRunning = false;
     invPhase = false;
-#ifdef PLATFORM_DM32UV
-    useFmRam = false;
-#endif
 }
 
 void Modulator::terminate()
@@ -175,14 +253,6 @@ void Modulator::terminate()
     if (txRunning == false)
         return;
 
-#ifdef PLATFORM_DM32UV
-    if (useFmRam) {
-        hrc7000_dm32_m17_stop();
-        useFmRam = false;
-        txRunning = false;
-        return;
-    }
-#endif
     stopRefillThread();
     txRunning = false;
 }
@@ -194,16 +264,6 @@ bool Modulator::start()
 
     if (radio_getStatus() != TX)
         return false;
-
-#ifdef PLATFORM_DM32UV
-    /* radio_enableTx() already activated either FM-RAM M17 or HW 4FSK */
-    if (hrc7000_dm32_m17_is_active()) {
-        useFmRam = true;
-        txRunning = true;
-        return true;
-    }
-    useFmRam = false;
-#endif
 
     phaseMask = invPhase ? PHASE_INVERT : 0;
     fifoRead = 0;
@@ -250,22 +310,6 @@ void Modulator::sendFrame(const frame_t &frame)
     if (txRunning == false)
         return;
 
-#ifdef PLATFORM_DM32UV
-    if (useFmRam) {
-        int8_t syms[FRAME_SYMBOLS];
-        size_t idx = 0;
-        for (size_t i = 0; i < frame.size(); ++i) {
-            uint8_t b = frame[i];
-            syms[idx++] = dibitToLevel((b >> 6) & 3u, invPhase);
-            syms[idx++] = dibitToLevel((b >> 4) & 3u, invPhase);
-            syms[idx++] = dibitToLevel((b >> 2) & 3u, invPhase);
-            syms[idx++] = dibitToLevel(b & 3u, invPhase);
-        }
-        hrc7000_dm32_m17_push_symbols(syms, FRAME_SYMBOLS);
-        return;
-    }
-#endif
-
     fifoPush(frame.data(), frame.size());
 }
 
@@ -273,15 +317,6 @@ void Modulator::stop()
 {
     if (txRunning == false)
         return;
-
-#ifdef PLATFORM_DM32UV
-    if (useFmRam) {
-        hrc7000_dm32_m17_stop();
-        useFmRam = false;
-        txRunning = false;
-        return;
-    }
-#endif
 
     pthread_mutex_lock(&fifoMutex);
     while ((fifoCount > 0) && (stopRefill == false))
@@ -298,3 +333,5 @@ void Modulator::invertPhase(const bool status)
 {
     invPhase = status;
 }
+
+#endif /* PLATFORM_DM32UV */

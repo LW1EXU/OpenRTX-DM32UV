@@ -558,7 +558,6 @@ void rtx_init(pthread_mutex_t *m)
     rtxStatus.txPower       = 1000;
     rtxStatus.sqlLevel      = 4;
     rtxStatus.micGain       = 24;
-    rtxStatus.m17RxAll      = true;
     currMode = &noMode;
 
     dwEnabled    = false;
@@ -626,24 +625,9 @@ bool rtx_isDualWatchHolding()
     return dwHolding;
 }
 
-static volatile bool m17TxTestPending = false;
-
 void rtx_requestAprsBeacon()
 {
     aprsBeaconPending = true;
-}
-
-void rtx_requestM17TxTest()
-{
-    m17TxTestPending = true;
-}
-
-bool rtx_consumeM17TxTest()
-{
-    if (!m17TxTestPending)
-        return false;
-    m17TxTestPending = false;
-    return true;
 }
 
 rtxStatus_t rtx_getCurrentStatus()

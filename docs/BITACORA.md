@@ -315,3 +315,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** dstar_fec.c, dm32uv_dsp_test.cpp
 - **Verificación:** Con el FEC de MMDVMHost: la grabación del banco pasa de 1,12 % a 0,00 % de BER. 2444/2444 cuadros de un chip DVSI (en_GB.ambe) recodificados iguales. 13/13 pruebas unitarias, C-SKY compila. QEMU 4/4. SIN PROBAR en el radio.
 - **Siguiente paso:** Instalar con permiso de LW1EXU y mirar el BER en el hotspot
+
+## PASO #033 | 2026-12-27 07:58:17 -0300 | v0.4.7-dev | CODE — M17 reconstruido limpio sobre base mínima OpenRTX
+
+- **Contexto:** `repo:m17-limpio@0fa9934 (14 modificados)` | Binario: `371520 B (sha256:0c156c9611f5)`
+- **Detalle:** Bisección en hardware mostró M17 TX/RX directo OK en v0.3.0 y roto desde v0.4.6/prueba-conjunta. Causa raíz: streamType_t sin inicializar en el stack de rtx_thread (encType/encSubType/reserved con basura tras agrandar stack en v0.3.1/v0.4.0) y espera activa delayMs(1) en THREAD_PRIO_RT=3 esperando hd2mic_isRunning. Se limpia M17 a la base mínima OpenRTX: un único modulador FM-RAM RRC en DM-32UV (sin HW 4FSK ni hilo refill), sin polaridades/trim/rxAll/txTest en menú ni RTX, Settings->M17 reducido a 5 ítems estándar, streamType_t inicializado explícitamente, sleepFor(0,1) en vez de delayMs(1) y saneamiento de '_' en destino. Struct settings_t mantiene layout/tamaño exacto (192 B, EEPROM compatible).
+- **Archivos:** OpMode_M17.cpp, Modulator_HRC7000.cpp, radio_DM32UV.cpp, CMakeLists.txt, settings.h, rtx.h, rtx.cpp, threads.c, ui_default.h, ui.c, ui_menu.c, dm32uv_dsp_test.cpp
+- **Verificación:** Catch2 15/15 OK (incluye test LSF M17); C-SKY OK (371520 B, sha256 0c156c9611f5); QEMU 4/4 PASA (arranque/teclas/modos en correr-todo.sh y ajustes con script de main + DM32_LENTO=2, pad_conflict=0, heap libre 72632/77688 B); --revisar OK. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso explícito de LW1EXU, cargar build_dm32uv/openrtx_dm32uv.bin en el DM-32UV y probar M17 directo (146.510 MHz) y hotspot WPSD (433.850/438.850 MHz) a 50 mW, además de FM y D-Star.

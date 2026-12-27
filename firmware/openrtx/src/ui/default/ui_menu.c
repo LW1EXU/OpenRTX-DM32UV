@@ -552,36 +552,9 @@ int _ui_getM17ValueName(char *buf, uint8_t max_len, uint8_t index)
                                                            currentLanguage->on :
                                                            currentLanguage->off);
             break;
-        case M17_TX_POL:
-            sniprintf(buf, max_len, "%s",
-                      last_state.settings.m17_tx_pol ? "Inv" : "Norm");
-            break;
-        case M17_RX_POL:
-        {
-            static const char *const polNames[3] = { "Auto", "Norm", "Inv" };
-            uint8_t p = (last_state.settings.m17_polarity <= 2u)
-                        ? last_state.settings.m17_polarity : 0u;
-            sniprintf(buf, max_len, "%s", polNames[p]);
-            break;
-        }
-        case M17_TX_ENGINE:
-            sniprintf(buf, max_len, "%s",
-                      last_state.settings.m17_tx_engine ? "HW 4FSK" : "FM-RAM");
-            break;
-        case M17_RXALL:
-            sniprintf(buf, max_len, "%s", (last_state.settings.m17_rx_all) ?
-                                                           currentLanguage->on :
-                                                           currentLanguage->off);
-            break;
-        case M17_DEVTRIM:
-            sniprintf(buf, max_len, "%+d%%", (int)last_state.settings.m17_dev_trim);
-            break;
         case M17_REFLECTOR:
             sniprintf(buf, max_len, "%s", last_state.settings.m17_linked[0]
                                           ? last_state.settings.m17_linked : "Select >");
-            break;
-        case M17_TXTEST:
-            sniprintf(buf, max_len, "Run >");
             break;
     }
 

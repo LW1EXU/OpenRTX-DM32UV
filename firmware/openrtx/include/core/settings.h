@@ -58,13 +58,13 @@ typedef struct
     char    dstar_msg[21];        // D-Star DV slow-data TX message
     uint8_t mic_gain;             // Mic ADC gain in dB (0..42, default 24)
     uint8_t display_dim;          // Standby dim brightness (0 = full off, 5..30)
-    uint8_t m17_polarity    : 2,  // 0 = Auto, 1 = Normal, 2 = Inverted
-            m17_rx_all      : 1,  // Accept all M17 reflector/group DSTs
+    uint8_t m17_polarity    : 2,  // Reserved (kept for EEPROM compatibility)
+            m17_rx_all      : 1,  // Reserved (kept for EEPROM compatibility)
             dual_watch      : 1,  // Dual Watch VFO A/B enabled
             rx_save         : 2,  // 0 = OFF, 1 = 1:2, 2 = 1:4
             aprs_en         : 1,  // APRS over FM enabled
             beep_en         : 1;  // Keypad / feedback beep enabled
-    int8_t  m17_dev_trim;         // M17 TX deviation trim (-20..+20 %)
+    int8_t  m17_dev_trim;         // Reserved (kept for EEPROM compatibility)
     uint32_t aprs_freq;           // APRS FM frequency in Hz (default 144.930 MHz)
     uint8_t aprs_ssid;            // APRS SSID (0..15, default 7)
     uint8_t aprs_interval;        // APRS beacon interval index (0=manual, 1..6)
@@ -72,8 +72,8 @@ typedef struct
     char    dstar_linked[9];      // Last linked D-Star reflector label
     char    m17_linked[10];       // Last linked M17 reflector label
     uint16_t aprs_tx_delay_ms;    // APRS AFSK TX preamble delay (0..1000 ms)
-    uint8_t m17_tx_pol      : 1,  // M17 TX polarity: 0 = Norm, 1 = Inv
-            m17_tx_engine   : 1,  // M17 TX engine: 0 = FM-RAM RRC, 1 = HW 4FSK
+    uint8_t m17_tx_pol      : 1,  // Reserved (kept for EEPROM compatibility)
+            m17_tx_engine   : 1,  // Reserved (kept for EEPROM compatibility)
             spk_vol_bar     : 1,  // Show digital DAC volume bar on S-Meter
             dstar_agc       : 1,  // D-Star MBE TX AGC + RX PLC optimization
             bcl_en          : 1,  // Busy Channel Lockout
