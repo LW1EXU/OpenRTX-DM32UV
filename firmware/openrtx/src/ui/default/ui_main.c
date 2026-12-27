@@ -20,8 +20,8 @@
 static const color_t color_green = { 40, 220, 80, 255 };
 static const color_t color_red   = { 240, 50, 50, 255 };
 static const color_t color_dim   = { 150, 150, 150, 255 };
-static const color_t color_card  = { 35, 35, 42, 255 };
 
+#if CONFIG_SCREEN_HEIGHT >= 300
 static const char *_ui_modeShortName(uint8_t mode, uint8_t bw)
 {
     switch (mode) {
@@ -30,13 +30,12 @@ static const char *_ui_modeShortName(uint8_t mode, uint8_t bw)
         case OPMODE_M17:
             return "M17";
         case OPMODE_DSTAR:
-            return "D-STAR";
-        case OPMODE_DMR:
-            return "DMR";
+            return "D-Star";
         default:
             return "---";
     }
 }
+#endif
 
 void _ui_drawMainBackground()
 {
@@ -46,11 +45,70 @@ void _ui_drawMainBackground()
     gfx_drawHLine(CONFIG_SCREEN_HEIGHT - layout.bottom_h - 1, layout.hline_h, color_grey);
 }
 
+#if CONFIG_SCREEN_HEIGHT >= 300
+void _ui_drawBattery()
+{
+    const int16_t x = layout.horizontal_pad;
+    char buf[16];
+
+#ifdef CONFIG_BAT_NONE
+    sniprintf(buf, sizeof(buf), "%u.%uV", last_state.v_bat / 1000,
+              (last_state.v_bat % 1000) / 100);
+#else
+    if (last_state.settings.showBatteryIcon) {
+        const uint16_t width = 30;
+        gfx_drawBattery((point_t){ (int16_t)(CONFIG_SCREEN_WIDTH - x - width), 9 },
+                        width, 16, last_state.charge);
+        return;
+    }
+    sniprintf(buf, sizeof(buf), "%u%%", (unsigned)last_state.charge);
+#endif
+
+    gfx_print((point_t){ x, 24 }, layout.top_font, TEXT_ALIGN_RIGHT,
+              (last_state.charge < 25) ? color_red : color_white, "%s", buf);
+}
+
+void _ui_drawMainTop(ui_state_t *ui_state)
+{
+    const char *mode = _ui_modeShortName(last_state.channel.mode,
+                                         last_state.channel.bandwidth);
+    if (rtx_getCurrentStatus().amActive)
+        mode = "AM";
+    if (last_state.settings.dual_watch)
+        mode = "Doble";
+
+    _ui_drawTitle(mode);
+#ifdef CONFIG_RTC
+    // Clock to the left of the battery, which is at most four characters wide
+    datetime_t local_time = utcToLocalTime(last_state.time,
+                                           last_state.settings.utc_timezone);
+    int16_t clock_x = layout.horizontal_pad + 10
+                    + (int16_t)gfx_getTextWidth(layout.top_font, "100%");
+    gfx_print((point_t){ clock_x, 24 }, layout.top_font, TEXT_ALIGN_RIGHT,
+              color_white, "%02d:%02d", local_time.hour, local_time.minute);
+#endif
+
+    // Keypad lock and GPS, after the mode
+    int16_t x = layout.horizontal_pad
+              + (int16_t)gfx_getTextWidth(layout.top_font, mode) + 8;
+    if (ui_state->input_locked) {
+        gfx_drawSymbol((point_t){ x, 24 }, layout.top_symbol_size, TEXT_ALIGN_LEFT,
+                       yellow_fab413, SYMBOL_LOCK);
+        x += 18;
+    }
+#ifdef CONFIG_GPS
+    if (last_state.settings.gps_enabled) {
+        bool fix = (last_state.gps_data.fix_quality > 0
+                    && last_state.gps_data.fix_quality != 6);
+        gfx_drawSymbol((point_t){ x, 24 }, layout.top_symbol_size, TEXT_ALIGN_LEFT,
+                       fix ? color_green : color_dim,
+                       fix ? SYMBOL_CROSSHAIRS_GPS : SYMBOL_CROSSHAIRS);
+    }
+#endif
+}
+#else
 void _ui_drawMainTop(ui_state_t * ui_state)
 {
-#if CONFIG_SCREEN_HEIGHT >= 300
-    gfx_drawHLine(layout.top_h, layout.hline_h, color_grey);
-#endif
 #ifdef CONFIG_RTC
     // Print clock on top bar
     datetime_t local_time = utcToLocalTime(last_state.time,
@@ -74,7 +132,7 @@ void _ui_drawMainTop(ui_state_t * ui_state)
         gfx_drawBattery(bat_pos, bat_width, bat_height, last_state.charge);
     } else {
         // print the battery percentage
-        fontSize_t bat_font = (CONFIG_SCREEN_HEIGHT >= 300) ? layout.top_font : FONT_SIZE_6PT;
+        fontSize_t bat_font = FONT_SIZE_6PT;
         point_t bat_pos = { (int16_t)(CONFIG_SCREEN_WIDTH - layout.horizontal_pad),
                             layout.top_pos.y };
         uint16_t w = gfx_getTextWidth(bat_font, "100%");
@@ -103,13 +161,8 @@ void _ui_drawMainTop(ui_state_t * ui_state)
         lx += 16;
     }
 #endif
-#if CONFIG_SCREEN_HEIGHT >= 300
-    if (last_state.settings.dual_watch) {
-        point_t dp = { lx, layout.top_pos.y };
-        gfx_print(dp, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, yellow_fab413, "DW");
-    }
-#endif
 }
+#endif
 
 void _ui_drawBankChannel()
 {
@@ -160,6 +213,7 @@ static void _ui_formatPower(char *buf, size_t len, uint32_t mw)
 }
 #endif
 
+#if CONFIG_SCREEN_HEIGHT < 300
 void _ui_drawModeInfo(ui_state_t* ui_state)
 {
     char bw_str[12] = { 0 };
@@ -172,7 +226,7 @@ void _ui_drawModeInfo(ui_state_t* ui_state)
             if (fmSt.amActive)
             {
                 gfx_print(layout.line2_pos, layout.line2_font, TEXT_ALIGN_CENTER,
-                          color_green, "AM AIR [RX]%s",
+                          color_green, "AM aérea%s",
                           last_state.monitor_en ? " MON" : "");
                 break;
             }
@@ -271,12 +325,6 @@ void _ui_drawModeInfo(ui_state_t* ui_state)
                 gfx_print(layout.line2_pos, layout.line2_font, TEXT_ALIGN_CENTER,
                           yellow_fab413, "M17 #%s", dst);
 
-#if CONFIG_SCREEN_HEIGHT >= 300
-                if (last_state.settings.m17_linked[0] != '\0') {
-                    gfx_print(layout.line1_pos, FONT_SIZE_10PT, TEXT_ALIGN_CENTER,
-                              color_green, "LINK: %s", last_state.settings.m17_linked);
-                }
-#endif
             }
             break;
         }
@@ -323,18 +371,13 @@ void _ui_drawModeInfo(ui_state_t* ui_state)
                                : "CQCQCQ";
                 gfx_print(layout.line2_pos, layout.line2_font, TEXT_ALIGN_CENTER,
                           yellow_fab413, "D-STAR %s", ur);
-#if CONFIG_SCREEN_HEIGHT >= 300
-                if (last_state.settings.dstar_linked[0] != '\0') {
-                    gfx_print(layout.line1_pos, FONT_SIZE_10PT, TEXT_ALIGN_CENTER,
-                              color_green, "LINK: %s", last_state.settings.dstar_linked);
-                }
-#endif
             }
             break;
         }
         #endif
     }
 }
+#endif
 
 static void _ui_drawFreqAt(freq_t freq, int16_t y, fontSize_t bigFont,
                            fontSize_t smallFont, color_t col)
@@ -362,6 +405,7 @@ static void _ui_drawFreqAt(freq_t freq, int16_t y, fontSize_t bigFont,
     gfx_print(small_pos, smallFont, TEXT_ALIGN_LEFT, col, "%s", small_str);
 }
 
+#if CONFIG_SCREEN_HEIGHT < 300
 void _ui_drawFrequency()
 {
     bool tx = platform_getPttStatus();
@@ -379,91 +423,434 @@ void _ui_drawFrequency()
     _ui_drawFreqAt(freq, layout.line3_large_pos.y, layout.line3_large_font,
                    small_font, tx ? color_red : color_white);
 }
+#endif
 
 #if CONFIG_SCREEN_HEIGHT >= 300
-static void _ui_drawTallExtras()
+/**
+ * What the radio is doing, sampled at each pass of the UI.
+ */
+typedef enum
 {
-    rtxStatus_t curSt = rtx_getCurrentStatus();
-    if (curSt.totTripped || curSt.bclBlocked) {
-        point_t box = { layout.horizontal_pad, 186 };
-        gfx_drawRect(box, CONFIG_SCREEN_WIDTH - 2 * layout.horizontal_pad, 26,
-                     color_red, false);
-        point_t txt = { 0, 204 };
-        gfx_print(txt, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, color_red,
-                  curSt.totTripped ? "TOT TIMEOUT - RELEASE PTT" : "BUSY LOCKOUT");
-    } else if (refl_hasPendingCommand()) {
-        point_t box = { layout.horizontal_pad, 186 };
-        gfx_drawRect(box, CONFIG_SCREEN_WIDTH - 2 * layout.horizontal_pad, 26,
-                     yellow_fab413, false);
-        point_t txt = { 0, 204 };
-        gfx_print(txt, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, yellow_fab413,
-                  "PTT -> %.9s", refl_getPendingText());
-    } else if (last_state.channel.mode == OPMODE_M17
-               || last_state.channel.mode == OPMODE_DSTAR) {
-        point_t hint = { 0, 206 };
-        gfx_print(hint, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_dim,
-                  "[#] Reflector   [SK2] VFO A/B");
-    } else {
-        point_t hint = { 0, 206 };
-        aprsRxEntry_t aprsLast;
-        bool showAprs = last_state.settings.aprs_en && !last_state.monitor_en
-                        && aprs_rxLogGet(0, &aprsLast)
-                        && (((getTick() - aprsLast.rxTickMs) < 120000ll)
-                            || (last_state.channel.rx_frequency == last_state.settings.aprs_freq));
-        if (showAprs) {
-#ifdef CONFIG_GPS
-            bool gpsFix = (last_state.gps_data.fix_quality > 0
-                           && last_state.gps_data.fix_quality != 6);
-            if (aprsLast.hasPos && gpsFix) {
-                uint32_t distTenth = 0;
-                uint16_t bearing = 0;
-                aprs_calcDistBearing(last_state.gps_data.latitude,
-                                     last_state.gps_data.longitude,
-                                     aprsLast.latMicroDeg, aprsLast.lonMicroDeg,
-                                     &distTenth, &bearing);
-                gfx_print(hint, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_green,
-                          "APRS: %s %lu.%lukm %s", aprsLast.src,
-                          (unsigned long)(distTenth / 10u),
-                          (unsigned long)(distTenth % 10u),
-                          aprs_bearingToCompass(bearing));
-            } else
+    ACTIVITY_IDLE = 0,
+    ACTIVITY_RX,
+    ACTIVITY_TX
+}
+activity_t;
+
+static struct
+{
+    activity_t kind;
+    long long  since;       // Tick of the last change
+    // Last station heard on the digital modes
+    char       heard_call[10];
+    uint8_t    heard_mode;
+    long long  heard_tick;
+}
+activity;
+
+// Caller of the frame being received, NULL if there is none
+static const char *_ui_getCaller(const rtxStatus_t *status)
+{
+#ifdef CONFIG_M17
+    if ((status->opMode == OPMODE_M17) && status->lsfOk)
+        return status->M17_src;
 #endif
-            {
-                const char *txt = aprsLast.comment[0] ? aprsLast.comment : aprsLast.info;
-                gfx_print(hint, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_green,
-                          "APRS: %s %.12s", aprsLast.src, txt);
-            }
-        } else {
-            gfx_print(hint, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_dim,
-                      "[*] Monitor   [SK2] VFO A/B");
-        }
+#ifdef CONFIG_DSTAR
+    if ((status->opMode == OPMODE_DSTAR) && status->dstarOk)
+        return status->DSTAR_my1;
+#endif
+    return NULL;
+}
+
+void _ui_updateActivity()
+{
+    rtxStatus_t status = rtx_getCurrentStatus();
+    const char *caller = _ui_getCaller(&status);
+    activity_t  kind   = ACTIVITY_IDLE;
+
+    if (platform_getPttStatus() && !status.txDisable)
+        kind = ACTIVITY_TX;
+    else if ((caller != NULL)
+             || ((status.opMode == OPMODE_FM) && rtx_rxSquelchOpen()))
+        kind = ACTIVITY_RX;
+
+    long long now = getTick();
+    if (kind != activity.kind)
+    {
+        activity.kind  = kind;
+        activity.since = now;
     }
 
-    // Bottom status strip right above the S-Meter
-    char pw_buf[10];
-    _ui_formatPower(pw_buf, sizeof(pw_buf), last_state.channel.power);
-
-    uint32_t stepKhz = freq_steps[last_state.step_index] / 1000u;
-    uint32_t stepRem = (freq_steps[last_state.step_index] % 1000u) / 100u;
-    char st_buf[12];
-    if (stepRem != 0u)
-        sniprintf(st_buf, sizeof(st_buf), "%lu.%luk", (unsigned long)stepKhz, (unsigned long)stepRem);
-    else
-        sniprintf(st_buf, sizeof(st_buf), "%luk", (unsigned long)stepKhz);
-
-    point_t sbar = { layout.horizontal_pad, 250 };
-    gfx_print(sbar, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_dim,
-              "VFO %c  %s  %s", (last_state.active_vfo == 0u) ? 'A' : 'B',
-              pw_buf, st_buf);
-
-    point_t rbar = { (int16_t)(CONFIG_SCREEN_WIDTH - layout.horizontal_pad), 250 };
-    char rtxt[16];
-    sniprintf(rtxt, sizeof(rtxt), "SQL:%u MIC:%u",
-              (unsigned)last_state.settings.sqlLevel,
-              (unsigned)last_state.settings.mic_gain);
-    rbar.x -= (int16_t)gfx_getTextWidth(FONT_SIZE_8PT, rtxt);
-    gfx_print(rbar, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_dim, "%s", rtxt);
+    if ((kind == ACTIVITY_RX) && (caller != NULL) && (caller[0] != '\0'))
+    {
+        sniprintf(activity.heard_call, sizeof(activity.heard_call), "%s", caller);
+        activity.heard_mode = status.opMode;
+        activity.heard_tick = now;
+    }
 }
+
+/*
+ * Print a text centered with the largest font that fits the screen
+ */
+static void _ui_drawFitted(int16_t y, color_t color, const char *text)
+{
+    static const fontSize_t sizes[] = { FONT_SIZE_24PT, FONT_SIZE_18PT,
+                                        FONT_SIZE_16PT, FONT_SIZE_12PT };
+    const uint16_t max_width = CONFIG_SCREEN_WIDTH - 12;
+
+    // A text that does not fit takes more than one line
+    size_t i = 0;
+    while ((i < 3)
+           && (gfx_measureText(sizes[i], text, 0, max_width, strlen(text))
+               > gfx_measureText(sizes[i], "", 0, max_width, 0)))
+        i++;
+
+    gfx_print((point_t){ 0, y }, sizes[i], TEXT_ALIGN_CENTER, color, "%s", text);
+}
+
+/*
+ * Band below the top bar with the time spent receiving or transmitting
+ */
+static void _ui_drawActivityBand()
+{
+    if (activity.kind == ACTIVITY_IDLE)
+        return;
+
+    bool     tx  = (activity.kind == ACTIVITY_TX);
+    color_t  fg  = tx ? color_white : color_black;
+    unsigned sec = (unsigned)((getTick() - activity.since) / 1000);
+    const char *text = tx ? "TRANSMITE" : "RECIBE";
+    if (!tx && last_state.monitor_en)
+        text = "MONITOR";
+
+    gfx_drawRect((point_t){ 0, 34 }, CONFIG_SCREEN_WIDTH, 30,
+                 tx ? color_red : color_green, true);
+    gfx_print((point_t){ layout.horizontal_pad, 56 }, FONT_SIZE_10PT,
+              TEXT_ALIGN_LEFT, fg, "%s", text);
+    gfx_print((point_t){ layout.horizontal_pad, 56 }, FONT_SIZE_10PT,
+              TEXT_ALIGN_RIGHT, fg, "%u:%02u", sec / 60u, sec % 60u);
+}
+
+static void _ui_drawCard(int16_t y, uint16_t height)
+{
+    gfx_drawRect((point_t){ layout.horizontal_pad, y },
+                 CONFIG_SCREEN_WIDTH - 2 * layout.horizontal_pad, height,
+                 color_card, true);
+}
+
+/*
+ * Card with a heading and a line that stands out
+ */
+static void _ui_drawNotice(color_t color, const char *heading, const char *text)
+{
+    _ui_drawCard(176, 62);
+    gfx_drawRect((point_t){ layout.horizontal_pad, 176 },
+                 CONFIG_SCREEN_WIDTH - 2 * layout.horizontal_pad, 62, color,
+                 false);
+    gfx_print((point_t){ 20, 197 }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_soft,
+              "%s", heading);
+    gfx_print((point_t){ 20, 225 }, FONT_SIZE_12PT, TEXT_ALIGN_LEFT, color,
+              "%s", text);
+}
+
+/*
+ * Card with the last station heard, no matter the mode
+ * Returns false if there was none
+ */
+static bool _ui_drawLastHeard()
+{
+    const char *call  = activity.heard_call;
+    long long   tick  = activity.heard_tick;
+    char        detail[20];
+    sniprintf(detail, sizeof(detail), "%s",
+              _ui_modeShortName(activity.heard_mode, BW_25));
+
+    aprsRxEntry_t aprs;
+    if (last_state.settings.aprs_en && aprs_rxLogGet(0, &aprs)
+        && ((call[0] == '\0') || (aprs.rxTickMs > tick)))
+    {
+        call = aprs.src;
+        tick = aprs.rxTickMs;
+        sniprintf(detail, sizeof(detail), "APRS");
+#ifdef CONFIG_GPS
+        bool fix = (last_state.gps_data.fix_quality > 0
+                    && last_state.gps_data.fix_quality != 6);
+        if (aprs.hasPos && fix)
+        {
+            uint32_t dist    = 0;
+            uint16_t bearing = 0;
+            aprs_calcDistBearing(last_state.gps_data.latitude,
+                                 last_state.gps_data.longitude,
+                                 aprs.latMicroDeg, aprs.lonMicroDeg, &dist,
+                                 &bearing);
+            sniprintf(detail, sizeof(detail), "%lu km %s",
+                      (unsigned long)((dist + 5u) / 10u),
+                      aprs_bearingToCompass(bearing));
+        }
+#endif
+    }
+
+    if (call[0] == '\0')
+        return false;
+
+    unsigned long sec = (unsigned long)((getTick() - tick) / 1000);
+    char age[20];
+    if (sec < 60u)
+        sniprintf(age, sizeof(age), "%lu s", sec);
+    else if (sec < 3600u)
+        sniprintf(age, sizeof(age), "%lu min", sec / 60u);
+    else
+        sniprintf(age, sizeof(age), "%lu h", sec / 3600u);
+
+    _ui_drawCard(176, 62);
+    gfx_print((point_t){ 20, 197 }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_soft,
+              "Último, hace %s", age);
+    gfx_print((point_t){ 20, 225 }, FONT_SIZE_12PT, TEXT_ALIGN_LEFT, color_green,
+              "%s", call);
+    gfx_print((point_t){ 20, 225 }, FONT_SIZE_8PT, TEXT_ALIGN_RIGHT, color_soft,
+              "%s", detail);
+    return true;
+}
+
+/*
+ * Line below the frequency: tone and shift on FM, destination on the others
+ */
+static void _ui_drawChannelDetails()
+{
+    const channel_t *ch = &last_state.channel;
+    const point_t pos = { 0, 163 };
+    char buf[40];
+
+    if (ch->mode != OPMODE_FM)
+    {
+        bool dstar = (ch->mode == OPMODE_DSTAR);
+        const char *dest   = dstar ? last_state.settings.dstar_urcall
+                                   : last_state.settings.m17_dest;
+        const char *linked = dstar ? last_state.settings.dstar_linked
+                                   : last_state.settings.m17_linked;
+        if (linked[0] != '\0')
+            gfx_print(pos, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, color_green,
+                      "Enlazado a %s", linked);
+        else
+            gfx_print(pos, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, color_soft,
+                      "Para %s", dest[0] ? dest
+                                         : (dstar ? "CQCQCQ"
+                                                  : currentLanguage->broadcast));
+        return;
+    }
+
+    size_t len = 0;
+    buf[0] = '\0';
+    if (ch->fm.txToneEn || ch->fm.rxToneEn)
+    {
+        uint16_t tone = ctcss_tone[ch->fm.txTone];
+        const char *use = !ch->fm.rxToneEn ? "T" : (!ch->fm.txToneEn ? "R" : "TR");
+        len = (size_t)sniprintf(buf, sizeof(buf), "%s %u.%u", use, tone / 10u,
+                                tone % 10u);
+    }
+
+    int32_t shift = (int32_t)ch->tx_frequency - (int32_t)ch->rx_frequency;
+    if (shift != 0)
+    {
+        uint32_t khz = (uint32_t)((shift < 0) ? -shift : shift) / 1000u;
+        len += (size_t)sniprintf(buf + len, sizeof(buf) - len, "%s%c%luk",
+                                 (len > 0) ? "   " : "", (shift < 0) ? '-' : '+',
+                                 (unsigned long)khz);
+    }
+
+    if (last_state.settings.aprs_en)
+        sniprintf(buf + len, sizeof(buf) - len, "%sAPRS", (len > 0) ? "   " : "");
+
+    gfx_print(pos, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, color_soft, "%s", buf);
+}
+
+/*
+ * Frequency screen: idle, transmitting, or receiving a signal without caller
+ */
+static void _ui_drawChannelScreen(const rtxStatus_t *status, const char *name)
+{
+    const channel_t *ch = &last_state.channel;
+    bool tx = (activity.kind == ACTIVITY_TX);
+
+    gfx_print((point_t){ 0, 90 }, FONT_SIZE_16PT, TEXT_ALIGN_CENTER,
+              yellow_fab413, "%s", name);
+    _ui_drawFreqAt(tx ? ch->tx_frequency : ch->rx_frequency, 138, FONT_SIZE_24PT,
+                   FONT_SIZE_12PT, tx ? color_red : color_white);
+    _ui_drawChannelDetails();
+
+    if (status->totTripped)
+        _ui_drawNotice(color_red, "Tiempo máximo cumplido", "Soltá el PTT");
+    else if (status->bclBlocked)
+        _ui_drawNotice(color_red, "No se transmite", "Canal ocupado");
+    else if (refl_hasPendingCommand())
+        _ui_drawNotice(yellow_fab413, "Apretá el PTT para mandar",
+                       refl_getPendingText());
+    else if (!_ui_drawLastHeard())
+        gfx_print((point_t){ 0, 210 }, FONT_SIZE_8PT, TEXT_ALIGN_CENTER,
+                  color_dim, "%s",
+                  (ch->mode == OPMODE_FM) ? "*: monitor   SK2: VFO A/B"
+                                          : "#: reflector   SK2: VFO A/B");
+}
+
+static void _ui_drawCardRow(int16_t y, const char *name, const char *value)
+{
+    gfx_print((point_t){ 20, y }, FONT_SIZE_10PT, TEXT_ALIGN_LEFT, color_soft,
+              "%s", name);
+    gfx_print((point_t){ 20, y }, FONT_SIZE_10PT, TEXT_ALIGN_RIGHT, color_white,
+              "%s", value);
+}
+
+/*
+ * Reception of a digital transmission: who is calling, and through where
+ */
+static void _ui_drawCallerScreen(const rtxStatus_t *status, const char *caller)
+{
+    char        call[20];
+    const char *text = "";
+    const char *dest = "";
+    const char *via  = "";
+
+    sniprintf(call, sizeof(call), "%s", caller);
+
+#ifdef CONFIG_DSTAR
+    if (status->opMode == OPMODE_DSTAR)
+    {
+        if (status->DSTAR_my2[0] != '\0')
+            sniprintf(call, sizeof(call), "%s/%s", caller, status->DSTAR_my2);
+        text = status->DSTAR_msg;
+        dest = status->DSTAR_ur[0] ? status->DSTAR_ur : "CQCQCQ";
+        via  = status->DSTAR_rpt1;
+    }
+#endif
+#ifdef CONFIG_M17
+    if (status->opMode == OPMODE_M17)
+    {
+        text = status->M17_meta_text;
+        dest = status->M17_dst;
+        via  = status->M17_refl[0] ? status->M17_refl : status->M17_link;
+    }
+#endif
+
+    _ui_drawFitted(110, color_white, call);
+
+    // Texts longer than the screen scroll
+    static size_t    scroll_pos  = 0;
+    static long long scroll_tick = 0;
+    char line[21];
+    if (strlen(text) < sizeof(line))
+    {
+        scroll_pos = 0;
+        sniprintf(line, sizeof(line), "%s", text);
+    }
+    else
+    {
+        scrollTextPeek(text, line, sizeof(line), scroll_pos);
+        long long now = getTick();
+        if ((now - scroll_tick) >= 100)
+        {
+            scrollTextAdvance(text, sizeof(line), &scroll_pos);
+            scroll_tick = now;
+        }
+    }
+    gfx_print((point_t){ 0, 146 }, FONT_SIZE_10PT, TEXT_ALIGN_CENTER,
+              yellow_fab413, "%s", line);
+
+    _ui_drawCard(166, 72);
+    _ui_drawCardRow(191, "Para", dest);
+    _ui_drawCardRow(223, "Por", via[0] ? via : "Directo");
+}
+
+/*
+ * Power, bandwidth and squelch, above the signal meter
+ */
+static void _ui_drawStatusLine(bool with_frequency)
+{
+    const channel_t *ch = &last_state.channel;
+    const int16_t y = 264;
+    char power[12];
+    _ui_formatPower(power, sizeof(power), ch->power);
+
+    if (with_frequency)
+    {
+        gfx_print((point_t){ layout.horizontal_pad, y }, FONT_SIZE_10PT,
+                  TEXT_ALIGN_LEFT, color_white, "%lu.%03lu",
+                  (unsigned long)(ch->rx_frequency / 1000000u),
+                  (unsigned long)((ch->rx_frequency % 1000000u) / 1000u));
+    }
+    else
+    {
+        gfx_print((point_t){ layout.horizontal_pad, y }, FONT_SIZE_10PT,
+                  TEXT_ALIGN_LEFT, color_white, "%s", power);
+        if (ch->mode == OPMODE_FM)
+            gfx_print((point_t){ 0, y }, FONT_SIZE_10PT, TEXT_ALIGN_CENTER,
+                      color_white, "%s",
+                      (ch->bandwidth == BW_12_5) ? "12.5k" : "25k");
+    }
+
+    gfx_print((point_t){ layout.horizontal_pad, y }, FONT_SIZE_10PT,
+              TEXT_ALIGN_RIGHT, color_white, "SQL %u",
+              (unsigned)last_state.settings.sqlLevel);
+}
+
+static void _ui_drawTallMain(const char *name)
+{
+    rtxStatus_t status = rtx_getCurrentStatus();
+    const char *caller = _ui_getCaller(&status);
+    bool receiving = (activity.kind == ACTIVITY_RX) && (caller != NULL);
+
+    _ui_drawActivityBand();
+    if (receiving)
+        _ui_drawCallerScreen(&status, caller);
+    else
+        _ui_drawChannelScreen(&status, name);
+    _ui_drawStatusLine(receiving);
+}
+
+/*
+ * Signal meter, with the volume above it. While transmitting on the digital
+ * modes the same bar shows the microphone level.
+ */
+void _ui_drawMainBottom()
+{
+    const int16_t  x     = layout.horizontal_pad;
+    const int16_t  y     = 282;
+    const uint16_t width = CONFIG_SCREEN_WIDTH - 2 * layout.horizontal_pad;
+    const bool     fm    = (last_state.channel.mode == OPMODE_FM);
+
+    uint16_t volume = (width * last_state.volume) / 255;
+    if (last_state.settings.spk_vol_bar && (volume > 2))
+        gfx_drawRect((point_t){ x, (int16_t)(y - 6) }, volume, 3, color_soft,
+                     true);
+
+    uint16_t level = (rssiToSlevel(last_state.rssi) * width) / 11;
+    color_t  color = yellow_fab413;
+    if (activity.kind == ACTIVITY_RX)
+        color = color_green;
+    if ((activity.kind == ACTIVITY_TX) && !fm)
+    {
+        level = (width * platform_getMicLevel()) / 255;
+        color = color_red;
+    }
+
+    gfx_drawRect((point_t){ x, y }, width, 10, color_card, true);
+    if (level > 0)
+        gfx_drawRect((point_t){ x, y }, level, 10, color, true);
+
+    // Squelch threshold
+    if (fm && (last_state.settings.sqlLevel > 0))
+    {
+        int16_t mark = x + (int16_t)((width * last_state.settings.sqlLevel) / 15);
+        gfx_drawRect((point_t){ (int16_t)(mark - 2), (int16_t)(y - 2) }, 2, 14,
+                     color_white, true);
+    }
+
+    for (uint8_t s = 1; s <= 9; s += 2)
+        gfx_print((point_t){ (int16_t)(x + (width * s) / 11 - 4), 308 },
+                  FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_soft, "%u", s);
+    gfx_print((point_t){ x, 308 }, FONT_SIZE_8PT, TEXT_ALIGN_RIGHT, color_red,
+              "+20");
+}
+
 
 static void _ui_drawVfoCard(uint8_t idx, const channel_t *ch, int16_t topY,
                             bool isSelected, bool isRxActive, bool isTx)
@@ -520,18 +907,18 @@ static void _ui_drawVfoCard(uint8_t idx, const channel_t *ch, int16_t topY,
     point_t ftr = { (int16_t)(origin.x + 10), (int16_t)(topY + 88) };
     if (isRxActive && ch->mode == OPMODE_M17 && st.lsfOk) {
         gfx_print(ftr, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_green,
-                  "%s -> %s", st.M17_src, st.M17_dst);
+                  "%s a %s", st.M17_src, st.M17_dst);
     } else if (isRxActive && ch->mode == OPMODE_DSTAR && st.dstarOk) {
         gfx_print(ftr, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_green,
-                  "%s -> %s", st.DSTAR_my1, st.DSTAR_ur);
+                  "%s a %s", st.DSTAR_my1, st.DSTAR_ur);
     } else if (isSelected && refl_hasPendingCommand()) {
         gfx_print(ftr, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, yellow_fab413,
-                  "PTT -> %.9s", refl_getPendingText());
+                  "PTT: %.9s", refl_getPendingText());
     } else {
         char pw_buf[10];
         _ui_formatPower(pw_buf, sizeof(pw_buf), ch->power);
         gfx_print(ftr, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_dim,
-                  "%s  SQL:%u", pw_buf, (unsigned)last_state.settings.sqlLevel);
+                  "%s  SQL %u", pw_buf, (unsigned)last_state.settings.sqlLevel);
     }
 }
 
@@ -606,6 +993,7 @@ void _ui_drawVFOMiddleInput(ui_state_t* ui_state)
     }
 }
 
+#if CONFIG_SCREEN_HEIGHT < 300
 void _ui_drawMainBottom()
 {
     rssi_t   rssi = last_state.rssi;
@@ -617,9 +1005,6 @@ void _ui_drawMainBottom()
                           (int16_t)(CONFIG_SCREEN_HEIGHT - meter_height - layout.bottom_pad) };
     uint8_t mic_level = platform_getMicLevel();
     bool drawVol = (volume > 0) || (last_state.settings.spk_vol_bar != 0);
-#if CONFIG_SCREEN_HEIGHT >= 300
-    gfx_drawHLine((int16_t)(meter_pos.y - 6), layout.hline_h, color_grey);
-#endif
     switch(last_state.channel.mode)
     {
         case OPMODE_FM:
@@ -665,6 +1050,7 @@ void _ui_drawMainBottom()
         #endif
     }
 }
+#endif
 
 void _ui_drawMainVFO(ui_state_t* ui_state)
 {
@@ -672,13 +1058,11 @@ void _ui_drawMainVFO(ui_state_t* ui_state)
     _ui_drawMainTop(ui_state);
 
 #if CONFIG_SCREEN_HEIGHT >= 300
-    if (last_state.settings.dual_watch) {
+    if (last_state.settings.dual_watch)
         _ui_drawDualWatchVFO();
-        _ui_drawMainBottom();
-        return;
-    }
-#endif
-
+    else
+        _ui_drawTallMain((last_state.active_vfo == 0u) ? "VFO A" : "VFO B");
+#else
     _ui_drawModeInfo(ui_state);
 
     #if defined(CONFIG_M17) || defined(CONFIG_DSTAR)
@@ -696,9 +1080,6 @@ void _ui_drawMainVFO(ui_state_t* ui_state)
     #endif
         _ui_drawFrequency();
 
-#if CONFIG_SCREEN_HEIGHT >= 300
-    if (!hideFreq)
-        _ui_drawTallExtras();
 #endif
 
     _ui_drawMainBottom();
@@ -716,6 +1097,9 @@ void _ui_drawMainMEM(ui_state_t* ui_state)
 {
     gfx_clearScreen();
     _ui_drawMainTop(ui_state);
+#if CONFIG_SCREEN_HEIGHT >= 300
+    _ui_drawTallMain(last_state.channel.name);
+#else
     _ui_drawModeInfo(ui_state);
 
     #if defined(CONFIG_M17) || defined(CONFIG_DSTAR)
@@ -735,6 +1119,7 @@ void _ui_drawMainMEM(ui_state_t* ui_state)
         _ui_drawBankChannel();
         _ui_drawFrequency();
     }
+#endif
 
     _ui_drawMainBottom();
 }

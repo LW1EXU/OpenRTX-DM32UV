@@ -3,10 +3,11 @@
 ## Primera configuración
 
 1. Prendé el radio y apretá la **tecla verde** para abrir el menú.
-2. En `Settings → M17 → Callsign` y `Settings → D-STAR → Callsign`, cargá tu indicativo. De fábrica dice `N0CALL`.
-3. Si usás APRS, activalo en `Settings → APRS → APRS En`, y revisá ahí mismo la frecuencia de tu zona (`Frequency`) y el
-   `SSID`.
-4. Para usar la posición, activá `Settings → GPS → GPS Enabled`.
+2. En `Ajustes → Modos → D-Star → Indicativo`, cargá tu indicativo. Es el mismo para M17 y APRS. De fábrica dice
+   `N0CALL`.
+3. Si usás APRS, activalo en `Ajustes → Modos → APRS → Activado`, y revisá ahí mismo la frecuencia de tu zona
+   (`Frecuencia`) y el `SSID`.
+4. Para usar la posición, activá `Ajustes → GPS y hora → GPS`. El huso horario está en la misma pantalla.
 
 Apagá siempre con la perilla: los ajustes se guardan en ese momento.
 
@@ -22,49 +23,79 @@ Apagá siempre con la perilla: los ajustes se guardan en ese momento.
 | `#` | En FM, tono de 1750 Hz. En M17 y D-Star, menú de reflectores |
 | `#` mantenida | En M17, escribir el indicativo de destino |
 | SK2 | Cambiar entre VFO A y VFO B |
-| SK1 | Menú de macros |
+| SK1 | Menú rápido |
+| SK2 mantenida | Doble escucha |
 
-## Menú de macros
+## Pantalla principal
+
+- Arriba: modo, hora y batería. El candado avisa que el teclado está bloqueado y la mira, que el GPS está prendido (verde
+  cuando tiene posición).
+- Debajo de la frecuencia, en FM: el tono (`T` al transmitir, `R` al recibir, `TR` los dos) y el corrimiento. En D-Star y
+  M17: el reflector enlazado o el destino.
+- La tarjeta muestra la última estación escuchada en D-Star, M17 o APRS. Se borra al apagar.
+- Al recibir aparece una franja verde con el tiempo, y al transmitir una roja. En D-Star y M17 se ve quién llama, su
+  mensaje, a quién y por dónde.
+- La marca blanca en la barra de señal es el silenciador: en FM se escuchan las señales que la pasan.
+
+## Menú rápido
 
 Mantené **SK1** alrededor de un segundo: el menú queda fijo. Apretá **SK1** de nuevo para salir.
 
 | Tecla | En FM | En M17 y D-Star |
 |---|---|---|
-| `1` | CTCSS | Conectar reflector |
-| `2` | Tono anterior | Desconectar reflector |
-| `3` | Tono siguiente | Pedir información |
-| `4` | Ancho de banda | Doble escucha |
-| `5` | Cambiar de modo: FM, M17, D-Star | Igual |
-| `6` | Potencia, de 50 mW a 10 W | Igual |
-| `7` y `8` | Brillo | Igual |
+| `1` | Cambiar de modo: FM, M17, D-Star | Igual |
+| `2` | Potencia, de 50 mW a 10 W | Igual |
+| `3` | Usar el tono: no, los dos, al transmitir, al recibir | Soltar el reflector |
+| `4` | Ancho de banda | Pedir información al reflector |
+| `5` | Doble escucha | Igual |
+| `7` | | Elegir un reflector |
+| `8` | Mandar una baliza APRS | Igual |
 | `9` | Bloquear el teclado | Igual |
-| `0` | Doble escucha | Igual |
-| `*` | Mandar una baliza APRS | Igual |
-| Izquierda y derecha | Silenciador | Igual |
+| `*` | Brillo | Igual |
+| `0` | Silenciador | Igual |
+
+La perilla y las flechas ajustan lo que está recuadrado: el silenciador al abrir el menú, o lo último que tocaste entre
+potencia, tono y brillo. `6` y `#` quedan reservadas para el escáner y para editar las teclas.
+
+## Ajustes
+
+| Grupo | Qué tiene |
+|---|---|
+| Radio | Corrimiento, sentido, paso, doble escucha, ahorro de batería, banda aérea |
+| Transmisión | Potencia, tiempo máximo, canal ocupado |
+| Audio | Micrófono, parlante, barra de volumen, tono de teclas, tono final |
+| Pantalla | Brillo, reposo, ícono de batería |
+| Modos | FM (tonos), D-Star, M17 y APRS |
+| GPS y hora | GPS, hora por GPS, huso horario, fecha y hora |
+| Teclas | Fijar el menú rápido con SK1 |
+| Sistema | Restablecer, acerca de |
+
+La tecla verde entra o empieza a cambiar un valor, la perilla lo ajusta y la verde lo deja. Las flechas izquierda y
+derecha lo cambian directamente.
 
 ## Modos
 
-**M17.** Apretá `#`, elegí el reflector y confirmá con la tecla verde en `Apply`.
+**M17.** Apretá `#`, elegí el reflector y confirmá con la tecla verde en `Aplicar`.
 
-**D-Star.** Cargá `RPT1` y `RPT2` en `Settings → D-STAR` si salís por una repetidora. Los reflectores se manejan con `#`,
+**D-Star.** Cargá `RPT1` y `RPT2` en `Ajustes → Modos → D-Star` si salís por una repetidora. Los reflectores se manejan con `#`,
 igual que en M17.
 
-**APRS.** Funciona sobre FM. Las estaciones recibidas están en `Menu → APRS`. Las balizas salen a mano (`*` en el menú de
-macros), por tiempo (`Interval`) o según el movimiento (`SmartBcn`).
+**APRS.** Funciona sobre FM. Las estaciones recibidas están en `Menú → APRS`. Las balizas salen a mano (`8` en el menú
+rápido), por tiempo (`Intervalo`) o según el movimiento (`SmartBeacon`).
 
 **Satélites.** Ver la [sección siguiente](#satélites).
 
-**Banda aérea.** Sintonizá entre 108 y 136 MHz: pasa a AM sola. Se puede cambiar en `Settings → Radio → AM Airband`. Es
+**Banda aérea.** Sintonizá entre 108 y 136 MHz: pasa a AM sola. Se puede cambiar en `Ajustes → Radio → Banda aérea`. Es
 solo recepción.
 
 ## Satélites
 
-`Menu → Satellites` muestra los satélites ordenados por próximo pase. Los que están pasando ahora dicen `LIVE`.
+`Menú → Satélites` muestra los satélites ordenados por próximo pase. Los que están pasando ahora dicen `YA`.
 
 **Antes de usarlo**, el radio necesita la hora, tu ubicación y datos orbitales recientes:
 
 - Con el GPS activado, la hora y la ubicación se toman solas.
-- Sin GPS, cargá tu localizador en `Sat Settings`, al final de la lista, y la hora por cable.
+- Sin GPS, cargá tu localizador en `Ajustes`, al final de la lista, y la hora por cable.
 - Los datos orbitales envejecen: actualizalos cada una o dos semanas con el radio prendido y el cable puesto. La PC
   necesita internet.
 
@@ -72,7 +103,7 @@ solo recepción.
 python3 tools/satelites-keps.py /dev/ttyUSB0 --sync-hora --celestrak
 ```
 
-Si aparece `NO RTC!`, falta la hora.
+Si abajo aparece `Falta poner la hora`, cargala por cable o en `Ajustes → GPS y hora`.
 
 | Tecla | En la lista | Siguiendo un satélite |
 |---|---|---|
@@ -88,5 +119,5 @@ La frecuencia se corrige sola por efecto Doppler y el subtono se pone solo.
 ## Límites
 
 - Transmite solo en 144–148 MHz y 420–450 MHz.
-- `Settings → Radio → TOT` corta las transmisiones largas. De fábrica está en 180 segundos.
-- `BCL`, en el mismo menú, impide transmitir si el canal está ocupado.
+- `Ajustes → Transmisión → Tiempo máximo` corta las transmisiones largas. De fábrica está en 3 minutos.
+- `Canal ocupado`, en el mismo menú, impide transmitir si el canal está ocupado.

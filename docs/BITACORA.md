@@ -251,3 +251,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 08:13:25 +0000 | v0.5.0-dev | CODE — Menús en español, menú rápido y pantalla principal
+
+- **Contexto:** `repo:claude/project-thread-9rc9cx@f55004d (21 modificados)` | Binario: `379352 B (sha256:1ff0922d729b)`
+- **Detalle:** Primera parte de la v0.5.0, con las pantallas del boceto que aprobó LW1EXU. Letras con acento generadas de la Ubuntu original y texto UTF-8. Ajustes agrupados por tema: las 14 opciones de Radio conservan su enum y se reparten en tres pantallas con _ui_getRadioItem(). Menú rápido con foco: la perilla ajusta lo último tocado. La pantalla principal muestra la última estación escuchada (en RAM). No cambia settings_t.
+- **Archivos:** firmware/openrtx/src/ui/default/, graphics.c, ui_default.h, SpanishStrings.h, UbuntuLatin1.h, reflectors.c, tests/qemu/
+- **Verificación:** Catch2 13/13. C-SKY 379352 B. QEMU 4/4: ajustes falló corriendo las cuatro a la vez y pasó sola. Capturas revisadas, con recepción D-Star y M17 simulada. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y revisar en el radio. Después: canales y zonas, escáner y escuchados

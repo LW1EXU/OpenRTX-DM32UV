@@ -8,7 +8,7 @@ ven 240x320). Sin dependencias.
         Una hoja con cada pantalla distinta de <volcado.raw>.NNN, en orden.
     pantalla.py franjas <volcado.raw>
         "NNN huella" por cada pantalla distinta, en orden; la huella es la de
-        la franja de la frecuencia (filas 60-105).
+        la franja de la frecuencia (ver FRANJA).
     pantalla.py franja <archivo.raw>
         La huella de la franja de la frecuencia de un volcado.
     pantalla.py prendidos <archivo.raw>
@@ -22,7 +22,7 @@ import zlib
 
 GW, GH = 256, 320
 W, H = 240, 320
-FRANJA = (112, 168)  # filas de la frecuencia en la pantalla principal (24pt centrada)
+FRANJA = (100, 144)  # filas de la frecuencia en la pantalla principal (24pt centrada)
 
 
 def leer(path):

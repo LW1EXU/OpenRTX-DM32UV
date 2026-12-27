@@ -394,7 +394,8 @@ linux_default_src = linux_src + ui_src_default
 linux_default_def = linux_def + {'CONFIG_SCREEN_WIDTH': '160', 'CONFIG_SCREEN_HEIGHT': '128', 'CONFIG_PIX_FMT_RGB565': '',
                                  'CONFIG_GPS': '', 'CONFIG_RTC': ''}
 linux_dm32uv_def  = linux_def + {'CONFIG_SCREEN_WIDTH': '240', 'CONFIG_SCREEN_HEIGHT': '320', 'CONFIG_PIX_FMT_RGB565': '',
-                                 'CONFIG_GPS': '', 'CONFIG_RTC': '', 'FONT_UBUNTU_REGULAR': ''}
+                                 'CONFIG_GPS': '', 'CONFIG_RTC': '', 'FONT_UBUNTU_REGULAR': '',
+                                 'CONFIG_NO_CODEPLUG': ''}
 linux_small_def   = linux_def + {'CONFIG_SCREEN_WIDTH': '128', 'CONFIG_SCREEN_HEIGHT': '64', 'CONFIG_PIX_FMT_BW': '',
                                  'CONFIG_GPS': '', 'CONFIG_RTC': ''}
 

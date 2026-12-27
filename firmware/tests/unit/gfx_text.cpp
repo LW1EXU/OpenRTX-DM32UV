@@ -322,3 +322,37 @@ TEST_CASE("gfx_printBufferClipped TEXT_ALIGN_RIGHT resets per line",
     /* Max line width is alignment-independent. */
     REQUIRE(sz_right.x == sz_left.x);
 }
+
+/* -----------------------------------------------------------------------
+ * Accented letters: UTF-8 sequences count as one character.
+ * ----------------------------------------------------------------------- */
+
+TEST_CASE("accented letters are as wide as their base letter", "[gfx][text]")
+{
+    const fontSize_t sizes[] = { FONT_SIZE_5PT,  FONT_SIZE_6PT,  FONT_SIZE_8PT,
+                                 FONT_SIZE_9PT,  FONT_SIZE_10PT, FONT_SIZE_12PT,
+                                 FONT_SIZE_16PT, FONT_SIZE_18PT, FONT_SIZE_24PT };
+
+    for (fontSize_t size : sizes) {
+        REQUIRE(gfx_getTextWidth(size, "á") == gfx_getTextWidth(size, "a"));
+        REQUIRE(gfx_getTextWidth(size, "ñ") == gfx_getTextWidth(size, "n"));
+        REQUIRE(gfx_getTextWidth(size, "Ó") == gfx_getTextWidth(size, "O"));
+    }
+}
+
+TEST_CASE("incomplete or unknown UTF-8 sequences are skipped", "[gfx][text]")
+{
+    uint16_t a = gfx_getTextWidth(FONT_SIZE_8PT, "a");
+
+    /* Lead byte at the end, as left by a truncated string */
+    REQUIRE(gfx_getTextWidth(FONT_SIZE_8PT, "a\xC3") == a);
+    /* Lone continuation byte, and a three-byte sequence */
+    REQUIRE(gfx_getTextWidth(FONT_SIZE_8PT, "\xA1") <= a);
+    REQUIRE(gfx_getTextWidth(FONT_SIZE_8PT, "a\xE2\x82") == a);
+}
+
+TEST_CASE("an accented letter that wraps is not split", "[gfx][text]")
+{
+    uint16_t h1 = gfx_measureText(FONT_SIZE_5PT, "á", 0, NARROW, SIZE_MAX);
+    REQUIRE(h1 == 2 * TT_Y_ADVANCE);
+}

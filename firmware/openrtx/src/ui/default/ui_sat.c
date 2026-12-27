@@ -60,11 +60,9 @@ static const char *const gridPresets[] = {
 static void drawCalculatingBanner(void)
 {
     gfx_clearScreen();
-    gfx_print((point_t){ 4, 14 }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT,
-              yellow_fab413, "SATELLITES");
-    gfx_drawHLine(24, 1, color_grey);
+    _ui_drawTitle("Satélites");
     gfx_print((point_t){ 0, (int16_t)(CONFIG_SCREEN_HEIGHT / 2) },
-              FONT_SIZE_8PT, TEXT_ALIGN_CENTER, sat_cyan, "Calculating passes...");
+              FONT_SIZE_8PT, TEXT_ALIGN_CENTER, sat_cyan, "Calculando pasadas...");
     gfx_render();
 }
 
@@ -181,30 +179,19 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
 
     gfx_clearScreen();
 
-    /* Header bar */
-    point_t p = { 4, 14 };
-    gfx_print(p, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, yellow_fab413, "SATELLITES");
-
     sat_obs_t obs;
     bool usingGps = false;
     sat_tracker_resolveObs(&last_state.gps_data, &obs, &usingGps);
-    point_t pr = { 6, 14 };
-    if (last_state.time.year < 24u) {
-        gfx_print(pr, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, sat_red, "NO RTC!");
-    } else {
-        gfx_print(pr, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, usingGps ? sat_green : sat_dim,
-                  "%s %02d:%02dZ", usingGps ? "GPS" : "QTH",
-                  last_state.time.hour, last_state.time.minute);
-    }
-    gfx_drawHLine(24, 1, color_grey);
+
+    _ui_drawTitle("Satélites");
 
     /* Total rows: passCount satellites + 1 trailing "[Sat Settings]" item */
     size_t totalRows = passCount + 1u;
     size_t sel = ui_state->menu_selected;
     if (sel >= totalRows) sel = 0u;
 
-    const int16_t rowH = (CONFIG_SCREEN_HEIGHT >= 300) ? 28 : 16;
-    const int16_t topY = 28;
+    const int16_t rowH = (CONFIG_SCREEN_HEIGHT >= 300) ? 31 : 16;
+    const int16_t topY = (CONFIG_SCREEN_HEIGHT >= 300) ? 36 : 28;
     size_t maxVis = (size_t)((CONFIG_SCREEN_HEIGHT - topY - 22) / rowH);
     if (maxVis < 3u) maxVis = 3u;
     size_t firstRow = (sel >= maxVis) ? (sel - maxVis + 1u) : 0u;
@@ -215,19 +202,19 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
         bool isSel = (idx == sel);
 
         if (isSel) {
-            point_t rpos = { 2, y };
-            gfx_drawRect(rpos, (uint16_t)(CONFIG_SCREEN_WIDTH - 4),
-                         (uint16_t)(rowH - 2), color_white, true);
+            point_t rpos = { 6, y };
+            gfx_drawRect(rpos, (uint16_t)(CONFIG_SCREEN_WIDTH - 12),
+                         (uint16_t)(rowH - 1), yellow_fab413, true);
         }
 
         color_t fg = isSel ? color_black : color_white;
         int16_t textY = (int16_t)(y + rowH - 8);
-        point_t lp = { 8, textY };
-        point_t rp = { 8, textY };
+        point_t lp = { 14, textY };
+        point_t rp = { 14, textY };
 
         if (idx == passCount) {
             gfx_print(lp, FONT_SIZE_8PT, TEXT_ALIGN_LEFT,
-                      isSel ? color_black : yellow_fab413, "Sat Settings (QTH/MinEl)");
+                      isSel ? color_black : yellow_fab413, "Ajustes");
             continue;
         }
 
@@ -239,12 +226,12 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
         if (it->inProgress) {
             char cd[12];
             fmtCountdown(cd, sizeof(cd), it->secToLos);
-            sniprintf(badge, sizeof(badge), "LIVE %s %d'", cd, (int)it->curElDeg);
+            sniprintf(badge, sizeof(badge), "YA %s %d°", cd, (int)it->curElDeg);
             bCol = isSel ? color_black : sat_green;
         } else if (it->hasPass) {
             char cd[12];
             fmtCountdown(cd, sizeof(cd), it->secToAos);
-            sniprintf(badge, sizeof(badge), "%s %d'", cd, (int)it->maxElDeg);
+            sniprintf(badge, sizeof(badge), "%s %d°", cd, (int)it->maxElDeg);
             bCol = isSel ? color_black : sat_cyan;
         } else {
             sniprintf(badge, sizeof(badge), ">48h");
@@ -253,11 +240,17 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
         gfx_print(rp, FONT_SIZE_6PT, TEXT_ALIGN_RIGHT, bCol, "%s", badge);
     }
 
-    /* Footer hint */
+    /* Footer hint: the passes need the time, and a location */
+    if (last_state.time.year < 24u)
+        _ui_drawFooter("Falta poner la hora", "Roja: volver");
+    else
+        _ui_drawFooter("Verde: seguir", usingGps ? "Con GPS" : "Sin GPS");
+#if CONFIG_SCREEN_HEIGHT < 300
     gfx_drawHLine((int16_t)(CONFIG_SCREEN_HEIGHT - 20), 1, color_grey);
     point_t fp = { (int16_t)(CONFIG_SCREEN_WIDTH / 2), (int16_t)(CONFIG_SCREEN_HEIGHT - 6) };
     gfx_print(fp, FONT_SIZE_6PT, TEXT_ALIGN_CENTER, sat_dim,
-              "ENT:Track *:Upd GPS ESC:Back");
+              "Verde: seguir  *: actualizar");
+#endif
 }
 
 /* --- Polar radar projection helper --- */
@@ -283,7 +276,7 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
     gfx_clearScreen();
 
     /* 1) Top bar: Satellite name + Mode + AOS/LOS countdown */
-    bool isTx = (last_state.rtxStatus == RTX_TX);
+    bool isTx = platform_getPttStatus();
     bool isAprs = (sn.flags & SAT_FLAG_APRS) != 0u;
     bool isRxOnly = ((sn.flags & SAT_FLAG_RX_ONLY) != 0u) || (sn.txHz == 0u);
 
@@ -362,20 +355,20 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
     int maxI = sn.pass.found ? (int)(sn.pass.maxElDeg + 0.5) : 0;
 
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_white,
-              "AZ  %3d'", azI);
+              "AZ  %3d°", azI);
     ry += 20;
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT,
-              (elI >= 0) ? sat_green : sat_dim, "EL %+3d'", elI);
+              (elI >= 0) ? sat_green : sat_dim, "EL %+3d°", elI);
     ry += 20;
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, color_white,
-              "RNG %4dkm", rngI);
+              "Dist %d km", rngI);
     ry += 17;
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
-              "MAX %2d' %s", maxI, sn.usingGps ? "GPS" : "QTH");
+              "Máx %2d° %s", maxI, sn.usingGps ? "GPS" : "QTH");
     ry += 17;
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT,
               (sn.ritHz != 0) ? yellow_fab413 : sat_dim,
-              "RIT %+ldHz", (long)sn.ritHz);
+              "RIT %+ld Hz", (long)sn.ritHz);
 
     /* 4) Lower block: Live Doppler RX & TX frequencies + CTCSS + Power */
     int16_t fY = (CONFIG_SCREEN_HEIGHT >= 300) ? 156 : 90;
@@ -394,26 +387,26 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
                   isTx ? sat_red : yellow_fab413, "TX %s", fTx);
     } else {
         gfx_print((point_t){ 8, (int16_t)(fY + 38) }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT,
-                  sat_dim, "TX --- (RX ONLY)");
+                  sat_dim, "Solo recepción");
     }
 
     /* Subtone + Power + Status line */
     int16_t infoY = (int16_t)(fY + 60);
     if (sn.txCtcssX10 > 0u) {
         gfx_print((point_t){ 8, infoY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, color_white,
-                  "CT:%u.%uHz  PWR:%s  SQL:%u",
+                  "Tono %u.%u  %s  SQL %u",
                   (unsigned)(sn.txCtcssX10 / 10u), (unsigned)(sn.txCtcssX10 % 10u),
                   pwr, (unsigned)last_state.settings.sqlLevel);
     } else {
         gfx_print((point_t){ 8, infoY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, color_white,
-                  "CT:OFF  PWR:%s  SQL:%u", pwr, (unsigned)last_state.settings.sqlLevel);
+                  "Sin tono  %s  SQL %u", pwr, (unsigned)last_state.settings.sqlLevel);
     }
 
     /* Pass window (local clock AOS-LOS + duration) */
     int16_t extraY = (int16_t)(infoY + 19);
     if (last_state.time.year < 24u && CONFIG_SCREEN_HEIGHT >= 300) {
         gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_red,
-                  "Sync UTC: GPS / USB / Clock");
+                  "Falta la hora: GPS o Ajustes");
         extraY += 18;
     } else if (sn.pass.found && CONFIG_SCREEN_HEIGHT >= 300) {
         datetime_t aosUtc, losUtc;
@@ -424,7 +417,7 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
         int durM = (int)(((sn.pass.losJd - sn.pass.aosJd) * 1440.0) + 0.5);
         if (durM < 1) durM = 1;
         gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
-                  "Pass %02d:%02d-%02d:%02d (%dm)",
+                  "Pasa %02d:%02d-%02d:%02d (%d min)",
                   aosLoc.hour, aosLoc.minute, losLoc.hour, losLoc.minute, durM);
         extraY += 18;
     }
@@ -434,10 +427,10 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
         aprsRxEntry_t latest;
         if (aprs_rxLogGet(0u, &latest)) {
             gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_green,
-                      "ARISS RX: %s", latest.src);
+                      "ARISS: %s", latest.src);
         } else {
             gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
-                      "Path:ARISS [ENT]:Beacon");
+                      "Verde: enviar baliza");
         }
     }
 
@@ -458,7 +451,7 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
                      (uint16_t)fillW, (uint16_t)(barH - 2), sCol, true);
     }
     gfx_print((point_t){ 8, (int16_t)(smY + 24) }, FONT_SIZE_5PT, TEXT_ALIGN_LEFT,
-              sat_dim, "RSSI %ddBm  RIT:Knob #:Pwr", rssiVal);
+              sat_dim, "%d dBm  Perilla: RIT  #: potencia", rssiVal);
 }
 
 /* --- Screen 3: SETTINGS_SAT (QTH Mode / Grid Preset / Min El / TLE Info) --- */
@@ -468,38 +461,36 @@ void _ui_drawSettingsSat(ui_state_t *ui_state)
     sat_store_getQth(&qth);
 
     gfx_clearScreen();
-    point_t tp = { (int16_t)(CONFIG_SCREEN_WIDTH / 2), 16 };
-    gfx_print(tp, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, yellow_fab413, "Sat Settings");
-    gfx_drawHLine(24, 1, color_grey);
+    _ui_drawTitle("Satélites");
 
     char gridBuf[7];
     aprs_latLonToMaidenhead(qth.manLatMicroDeg, qth.manLonMicroDeg, gridBuf);
 
     char vals[4][24];
-    sniprintf(vals[0], sizeof(vals[0]), "%s", qth.locMode ? "Manual QTH" : "Auto GPS");
+    sniprintf(vals[0], sizeof(vals[0]), "%s", qth.locMode ? "Manual" : "GPS");
     sniprintf(vals[1], sizeof(vals[1]), "%s", gridBuf);
-    sniprintf(vals[2], sizeof(vals[2]), "%u deg", (unsigned)qth.minElDeg);
-    sniprintf(vals[3], sizeof(vals[3]), "%u sats %u.%03u",
+    sniprintf(vals[2], sizeof(vals[2]), "%u°", (unsigned)qth.minElDeg);
+    sniprintf(vals[3], sizeof(vals[3]), "%u, %u.%03u",
               (unsigned)sat_store_count(), (unsigned)qth.tleYear, (unsigned)qth.tleDay);
 
     static const char *const names[4] = {
-        "Location", "Manual Grid", "Min Elev", "TLE Catalog"
+        "Ubicación", "Locator", "Elevación mín.", "Catálogo TLE"
     };
 
-    const int16_t rowH = 30;
-    const int16_t topY = 34;
+    const int16_t rowH = 31;
+    const int16_t topY = 36;
     for (uint8_t i = 0; i < 4u; ++i) {
         int16_t y = (int16_t)(topY + i * rowH);
         bool sel = (ui_state->menu_selected == i);
         if (sel) {
-            gfx_drawRect((point_t){ 2, y }, (uint16_t)(CONFIG_SCREEN_WIDTH - 4),
-                         (uint16_t)(rowH - 2), color_white, true);
+            gfx_drawRect((point_t){ 6, y }, (uint16_t)(CONFIG_SCREEN_WIDTH - 12),
+                         (uint16_t)(rowH - 1), yellow_fab413, true);
         }
         color_t fg = sel ? color_black : color_white;
-        gfx_print((point_t){ 8, (int16_t)(y + 20) }, FONT_SIZE_8PT,
+        gfx_print((point_t){ 14, (int16_t)(y + 21) }, FONT_SIZE_8PT,
                   TEXT_ALIGN_LEFT, fg, "%s", names[i]);
-        gfx_print((point_t){ 8, (int16_t)(y + 19) },
-                  FONT_SIZE_6PT, TEXT_ALIGN_RIGHT,
+        gfx_print((point_t){ 14, (int16_t)(y + 21) },
+                  FONT_SIZE_8PT, TEXT_ALIGN_RIGHT,
                   sel ? color_black : yellow_fab413, "%s", vals[i]);
     }
 
@@ -513,9 +504,7 @@ void _ui_drawSettingsSat(ui_state_t *ui_state)
               "QTH: %c%ld.%03ld %c%ld.%03ld",
               (lat < 0) ? 'S' : 'N', (long)(aLat / 1000000), (long)((aLat % 1000000) / 1000),
               (lon < 0) ? 'W' : 'E', (long)(aLon / 1000000), (long)((aLon % 1000000) / 1000));
-    gfx_print((point_t){ 0, (int16_t)(CONFIG_SCREEN_HEIGHT - 16) },
-              FONT_SIZE_5PT, TEXT_ALIGN_CENTER, sat_dim,
-              "ENT:Next  *:Save  ESC:Back");
+    _ui_drawFooter("Verde: cambiar", "*: guardar");
 }
 
 void ui_sat_cycleSetting(uint8_t item)

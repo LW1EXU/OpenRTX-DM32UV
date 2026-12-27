@@ -27,6 +27,7 @@
 
 | Subsistemas / Función | Estado actual | Notas técnicas / Campo |
 |---|---|---|
+| Menús en español, menú rápido y pantalla principal | **Sin publicar (falta campo)** | Primera parte de `v0.5.0`. 379 352 B, mismo heap libre (72 632 B). Letras con acento en `UbuntuLatin1.h` (`tools/generar-glifos-latinos.py`), UTF-8 en `graphics.c`. `CONFIG_NO_CODEPLUG` esconde bancos, canales y contactos hasta que existan. Teclas `6` (escáner) y `#` (editar teclas) reservadas. |
 | Arranque, LCD 240×320 RGB565, teclado, perilla, EEPROM | **OK (`v0.4.0`)** | `pad_conflict=0`, cola UI con mutex + fusión `EVENT_STATUS` + drenado 8 eventos/vuelta. |
 | Estabilidad RTOS, `rxSleeping` y apagado con perilla | **OK (`v0.4.0`)** | `wakeFdIfSleeping()`, `dstarOk`/`lsfOk` limpios al cambiar de modo, apagado *lock-free*. |
 | FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |

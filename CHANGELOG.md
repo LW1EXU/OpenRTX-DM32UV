@@ -5,6 +5,27 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Menús en español**, con acentos y ñ, y con lo que hacen las teclas verde y roja al pie de cada pantalla.
+- **Pantalla principal nueva:** última estación escuchada, tiempo recibiendo o transmitiendo, y barra de señal con la
+  marca del silenciador. Al recibir en D-Star y M17 se ve el indicativo en grande, el mensaje y por dónde llega.
+- **Menú rápido nuevo (SK1)**, con la forma del teclado. La perilla ajusta potencia, tono, brillo o silenciador.
+- Ayuda corta de cada opción en `Radio`, `Transmisión` y `Audio`.
+
+### Cambiado
+
+- **Teclas del menú rápido:** el modo pasa de `5` a `1`, la potencia de `6` a `2`, el tono a `3`, la doble escucha a `5`,
+  la baliza de `*` a `8`, el brillo a `*` y el silenciador a `0`.
+- Los ajustes se agrupan en Radio, Transmisión, Audio, Pantalla, Modos, GPS y hora, Teclas y Sistema.
+- Al volver de una pantalla, el menú queda en la opción donde estaba.
+- `Barra volumen` en `No` ahora la oculta.
+- Bancos, canales y contactos no aparecen hasta que funcionen: en este radio estaban vacíos.
+
+### Corregido
+
+- Siguiendo un satélite, la frecuencia de transmisión se pone roja al transmitir.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

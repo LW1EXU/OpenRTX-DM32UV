@@ -17,7 +17,7 @@ Marcar: `OK`, `FALLA` (con una nota) o `—` si todavía no aplica a la fase.
 - [ ] Arranca y muestra la pantalla de inicio de OpenRTX
 - [ ] Colores: el logo de inicio sale **naranja** (si sale celeste, el panel toma BGR: ver `docs/hardware.md`)
 - [ ] La imagen ocupa la pantalla entera, derecha, sin bordes raros ni rayas
-- [ ] La pantalla de información (Menú → Info) muestra la versión y el commit
+- [ ] La pantalla de información (Menú → Información) muestra la versión y el commit
 - [ ] Todas las teclas responden: 0–9, `*`, `#`, verde, rojo, arriba, abajo, izquierda (P1), derecha (P2), SK1, SK2
 - [ ] Perilla: a la derecha sube la frecuencia, a la izquierda baja
 - [ ] Perilla: un paso (12,5 kHz) por cada clic, sin saltos ni pasos perdidos al girarla rápido
