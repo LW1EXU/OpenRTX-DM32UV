@@ -10,6 +10,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 - **D-Star, voz al recibir:** suena más natural (PESQ 2,88 contra 2,54 en la PC) y la voz fuerte ya no se recorta.
 - **D-Star, señales débiles:** un filtro antes de decidir cada bit. En una simulación equivale a unos 2 dB más de señal.
 
+### Corregido
+
+- **APRS, `SmartBcn`:** sigue el algoritmo SmartBeaconing: el intervalo se acorta con la velocidad (de 3 min a 45 s) y un
+  cambio de rumbo manda una baliza a los 3 s, con 15 s como mínimo entre balizas. Además manda una al detenerse por más
+  de un minuto. Detenido, una cada 15 min.
+- **APRS, `SmartBcn` sin GPS:** el menú muestra `No GPS` y mientras tanto se usa `Interval`. Antes no transmitía nada.
+- **GPS:** el rumbo se lee también de la trama RMC, y al frenar se conserva el último en lugar de pasar a 0.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

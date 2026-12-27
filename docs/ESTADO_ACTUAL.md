@@ -34,7 +34,8 @@
 | D-Star RX / TX (*clean-room* GPLv3) | **OK (`v0.4.6`)** | RF verificado 0.0% BER (ID-51a + WPSD, 1431/1431 RX limpias, `maxUs = 4.0 ms`). En `v0.4.4`: calibración 0 dB `logAmp`, voicing MBE armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC RMS. **`v0.4.5`:** codificador nuevo (PESQ 2,98 contra 2,16 en la PC), 369 792 B, stack del worker 12 288 B, máximo medido 8 ms por cuadro de 20 ms. **`v0.4.6`:** reglas del chip DVSI al codificar y decodificar (PESQ 3,00 al transmitir, 2,54 al recibir). |
 | Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Flasheado (`v0.4.3`)** | Enclavamiento GPS anti-jitter + refresco automático de GPS/pases cada **25 min** (y manual con `*`), apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
-| APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |
+| APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, ruta `ARISS` en modo satélite. |
+| APRS SmartBeaconing (`aprs_smart.c`) | **Rehecho, falta campo** | Intervalo según velocidad, giros y baliza al detenerse. Probado con recorridos simulados. |
 | APRS RX (Bell 202 I/Q en FM) | **Listo (falta campo)** | Ruta `FD6818_MODE_DMR` → `HR_C7000 RF_ADC` → discriminador plano 8 kHz + DAC interno. |
 | GPS (`ATGM336H`, UART1, `PTB12` active-low) | **OK** | NMEA, RTC, Grid Maidenhead 6 caracteres (`GF05tj`), SmartBeaconing, QTH automático en Satélites. |
 | AM Banda Aérea (108–136 MHz, RX-only) | **OK (QEMU)** | `CONFIG_AM_RX=1`, AGC 42 pasos, badge `AM AIR [RX]`, TX bloqueado fuera de banda amateur. |

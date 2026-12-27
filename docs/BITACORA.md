@@ -259,3 +259,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** dstar_vocoder.c/.h, dstar_gmsk.c/.h
 - **Verificación:** PC: PESQ al recibir 2,88 (v0.4.6 2,54; OpenDMR 2,94). RF simulada: BER 1,1 % a 6 dB de C/N contra 3,0 % (OpenDMR 1,2 %). Banco PASA, 13/13 unitarias, sanitizers bien, C-SKY 371 648 B, QEMU 4/4 con tiempos ampliados. En la PC decodificar cuesta 1,5 veces lo de antes y la mitad que codificar (8 ms en el radio). SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar y comparar la recepción con OpenDMR
+
+## PASO #031 | 2026-12-27 07:54:16 +0000 | v0.4.6+ | CODE — APRS: SmartBeaconing según el algoritmo documentado
+
+- **Contexto:** `repo:claude/project-thread-txfzle@f55004d (10 modificados)` | Binario: `370488 B (sha256:06a751d2e7dd)`
+- **Detalle:** LW1EXU: con intervalo de 1 min solo transmite por tiempo y SmartBcn no hace nada. No se reprodujo la causa exacta: en el código, con SmartBcn activo Interval se ignora. Fallas encontradas: el rumbo salía solo de VTG (sin esa trama nunca hay giros) y pasaba a 0 con el campo vacío; giros con mínimo de 30 s y umbral fijo de 28 grados; frenar no mandaba nada; sin posición no transmitía ni avisaba. Lógica nueva en aprs_smart.c (algoritmo de HamHUD; giro 10 grados + 240/mph y 15 s, como APRSdroid). Agregados propios: baliza al detenerse 60 s, tope de 3 min en movimiento, confirmación de 3 s, umbral de giro máximo de 75 grados.
+- **Archivos:** aprs_smart.c/.h, threads.c, gps.c, ui_menu.c, tests/unit/aprs_smart.cpp
+- **Verificación:** 14/14 pruebas unitarias con recorridos simulados y tramas NMEA. C-SKY compila. QEMU: arranque, teclas y modos pasan; ajustes pasa solo con los tiempos ampliados, por la PC lenta (la v0.4.6, igual con esos tiempos). SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y salir a manejar con SmartBcn; confirmar que Menu > GPS muestra velocidad y rumbo
