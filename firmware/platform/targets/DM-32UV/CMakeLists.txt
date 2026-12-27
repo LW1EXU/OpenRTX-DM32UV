@@ -48,7 +48,8 @@ set(ORTX_CORE
     ${ORTX}/openrtx/src/core/sat_sgp4.c
     ${ORTX}/openrtx/src/core/sat_store.c
     ${ORTX}/openrtx/src/core/sat_tracker.c
-    ${ORTX}/openrtx/src/protocols/APRS/aprs.c)
+    ${ORTX}/openrtx/src/protocols/APRS/aprs.c
+    ${ORTX}/openrtx/src/protocols/APRS/aprs_smart.c)
 
 # --- Default UI -------------------------------------------------------------
 set(ORTX_UI

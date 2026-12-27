@@ -251,3 +251,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 07:54:16 +0000 | v0.4.6+ | CODE — APRS: SmartBeaconing según el algoritmo documentado
+
+- **Contexto:** `repo:claude/project-thread-txfzle@f55004d (10 modificados)` | Binario: `370488 B (sha256:06a751d2e7dd)`
+- **Detalle:** LW1EXU: con intervalo de 1 min solo transmite por tiempo y SmartBcn no hace nada. No se reprodujo la causa exacta: en el código, con SmartBcn activo Interval se ignora. Fallas encontradas: el rumbo salía solo de VTG (sin esa trama nunca hay giros) y pasaba a 0 con el campo vacío; giros con mínimo de 30 s y umbral fijo de 28 grados; frenar no mandaba nada; sin posición no transmitía ni avisaba. Lógica nueva en aprs_smart.c (algoritmo de HamHUD; giro 10 grados + 240/mph y 15 s, como APRSdroid). Agregados propios: baliza al detenerse 60 s, tope de 3 min en movimiento, confirmación de 3 s, umbral de giro máximo de 75 grados.
+- **Archivos:** aprs_smart.c/.h, threads.c, gps.c, ui_menu.c, tests/unit/aprs_smart.cpp
+- **Verificación:** 14/14 pruebas unitarias con recorridos simulados y tramas NMEA. C-SKY compila. QEMU: arranque, teclas y modos pasan; ajustes falla con los tiempos normales en esta PC lenta (ver el PR). SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y salir a manejar con SmartBcn; confirmar que Menu > GPS muestra velocidad y rumbo

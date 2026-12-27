@@ -12,8 +12,6 @@
 #include <string.h>
 #include <stdbool.h>
 
-#define KNOTS2KMH(x) ((((int) x) * 1852) / 1000)
-
 static bool gpsEnabled = false;
 
 #ifdef CONFIG_RTC
@@ -84,7 +82,10 @@ void gps_task(const struct gpsDevice *dev)
                 gps_data.timestamp.date = frame.date.day;
                 gps_data.timestamp.month = frame.date.month;
                 gps_data.timestamp.year = frame.date.year;
-                gps_data.speed = KNOTS2KMH(minmea_toint(&frame.speed));
+                gps_data.speed = minmea_toscaledint(&frame.speed, 1852) / 1000;
+                // The course field is empty when there is no movement
+                if (frame.course.scale != 0)
+                    gps_data.tmg_true = minmea_toint(&frame.course);
                 #ifdef CONFIG_RTC
                 if(frame.valid)
                     syncRtc(gps_data.timestamp);
@@ -157,8 +158,10 @@ void gps_task(const struct gpsDevice *dev)
             if (minmea_parse_vtg(&frame, sentence))
             {
                 gps_data.speed = minmea_toint(&frame.speed_kph);
-                gps_data.tmg_mag = minmea_toint(&frame.magnetic_track_degrees);
-                gps_data.tmg_true = minmea_toint(&frame.true_track_degrees);
+                if (frame.magnetic_track_degrees.scale != 0)
+                    gps_data.tmg_mag = minmea_toint(&frame.magnetic_track_degrees);
+                if (frame.true_track_degrees.scale != 0)
+                    gps_data.tmg_true = minmea_toint(&frame.true_track_degrees);
             }
         }
         break;

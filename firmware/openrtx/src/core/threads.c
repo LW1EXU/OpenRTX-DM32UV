@@ -23,6 +23,7 @@
 #include "core/voicePrompts.h"
 #include "core/reflectors.h"
 #include "core/sat_tracker.h"
+#include "protocols/APRS/aprs_smart.h"
 
 #if defined(PLATFORM_TTWRPLUS)
 #include "pmu.h"
@@ -45,9 +46,9 @@ void *ui_threadFunc(void *arg)
     bool        sync_rtx = true;
     long long   time     = 0;
     long long   nextAprsTick = 0;
-    long long   lastSmartBeaconTick = 0;
-    uint16_t    lastSmartHeading = 0;
-    bool        haveSmartHeading = false;
+#ifdef CONFIG_GPS
+    smartBeacon_t smartBeacon = { 0 };
+#endif
 
     // Load initial state and update the UI
     ui_saveState();
@@ -92,43 +93,26 @@ void *ui_threadFunc(void *arg)
         }
 
         // Periodic / SmartBeaconing APRS beacon scheduler
-        if (state.settings.aprs_en && state.settings.aprs_smart)
-        {
+        bool smartActive = false;
 #ifdef CONFIG_GPS
-            bool gpsFix = (state.gps_data.fix_quality > 0 && state.gps_data.fix_quality != 6);
-            if (gpsFix)
-            {
-                uint16_t spd = state.gps_data.speed; /* km/h */
-                uint16_t hdg = state.gps_data.tmg_true;
-                long long intervalMs = 900000LL; /* stationary: 15 min */
-                if (spd >= 80u)
-                    intervalMs = 45000LL;        /* fast: 45 s */
-                else if (spd >= 5u)
-                    intervalMs = 180000LL - ((long long)(spd - 5u) * 135000LL) / 75LL;
-
-                bool turnTrigger = false;
-                if (haveSmartHeading && (spd >= 8u) && ((time - lastSmartBeaconTick) >= 30000LL))
-                {
-                    int diff = (int)hdg - (int)lastSmartHeading;
-                    if (diff < 0) diff = -diff;
-                    if (diff > 180) diff = 360 - diff;
-                    if (diff >= 28)
-                        turnTrigger = true;
-                }
-
-                if ((lastSmartBeaconTick == 0) || ((time - lastSmartBeaconTick) >= intervalMs) || turnTrigger)
-                {
-                    rtx_requestAprsBeacon();
-                    lastSmartBeaconTick = time;
-                    lastSmartHeading = hdg;
-                    haveSmartHeading = true;
-                }
-            }
-            nextAprsTick = 0;
-#endif
+        // Without a GPS position SmartBeaconing cannot work: use the interval
+        smartActive = state.settings.aprs_en && state.settings.aprs_smart
+                   && state.settings.gps_enabled
+                   && (state.gps_data.fix_quality > 0)
+                   && (state.gps_data.fix_quality != FIX_QUALITY_ESTIMATED);
+        if (smartActive && smartBeacon_update(&smartBeacon, time,
+                                              state.gps_data.speed,
+                                              state.gps_data.tmg_true))
+        {
+            rtx_requestAprsBeacon();
         }
-        else if (state.settings.aprs_en && (state.settings.aprs_interval > 0u)
-                 && (state.settings.aprs_interval <= 6u))
+
+        if (!state.settings.aprs_en || !state.settings.aprs_smart)
+            memset(&smartBeacon, 0, sizeof(smartBeacon));
+#endif
+        if (!smartActive && state.settings.aprs_en
+            && (state.settings.aprs_interval > 0u)
+            && (state.settings.aprs_interval <= 6u))
         {
             static const uint32_t aprsMins[7] = { 0, 1, 2, 5, 10, 15, 30 };
             long long periodMs = (long long)aprsMins[state.settings.aprs_interval] * 60000LL;
@@ -139,14 +123,10 @@ void *ui_threadFunc(void *arg)
                 rtx_requestAprsBeacon();
                 nextAprsTick = time + periodMs;
             }
-            lastSmartBeaconTick = 0;
-            haveSmartHeading = false;
         }
         else
         {
             nextAprsTick = 0;
-            lastSmartBeaconTick = 0;
-            haveSmartHeading = false;
         }
 
         ui_saveState();                     // Save local state copy
