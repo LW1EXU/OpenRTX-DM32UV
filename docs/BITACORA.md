@@ -251,3 +251,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 08:00:11 +0000 | v0.4.6+ | CODE — Primera revisión del código: 8 errores corregidos
+
+- **Contexto:** `repo:claude/project-thread-bu91fg@f55004d (10 modificados)` | Binario: `370592 B (sha256:9c23be0fe3ec)`
+- **Detalle:** M17: rxState pasaba a OFF con el PTT aunque TX estuviera bloqueado, y offState no volvía a RX. FM: sqlOpen seguía en true sin ruta de audio después de un TX rechazado. Satélites: una configuración nueva sintonizaba el VFO y el Doppler no corregía hasta moverse 250 Hz; la búsqueda sin resultado se repetía en cada tick con el mutex tomado (ahora cada 10 min); elevación en vivo; fecha y pulsación larga al volver a los TLE de fábrica. Doble escucha: applyChannelToStatus pisaba txDisable; ahora lo calcula siempre updateTxDisable(). Textos: confirmar sin escribir guardaba _.
+- **Archivos:** rtx.cpp, OpMode_FM.cpp, OpMode_M17.cpp, sat_tracker.c/.h, ui.c, ui_sat.c, tests/unit/dm32uv_rtx_test.cpp
+- **Verificación:** 14/14 pruebas unitarias; 5 de los 6 casos nuevos fallan con el código anterior. C-SKY compila (370 592 B). QEMU: teclas y modos pasan con los tiempos normales; arranque y ajustes pasan con los tiempos ampliados 2,5 veces (con los normales fallaron). SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, probar en el radio: PTT en M17 con canal ocupado, PTT fuera de banda en FM y cambio de potencia siguiendo un satélite. Falta revisar el códec M17, el micrófono y las pantallas de ui_main.c y ui_menu.c

@@ -71,6 +71,11 @@ size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
 /* Re-sort an existing pass list in-place (0 ms, no SGP4 calls) */
 void sat_tracker_sortPassList(sat_list_item_t *items, size_t count);
 
+/* Current elevation of a catalog satellite, rounded to whole degrees. Not
+ * thread safe: call it from the UI thread, like the pass list functions. */
+bool sat_tracker_getElevation(uint8_t satIdx, const datetime_t *utcNow,
+                              const gps_t *gps, int8_t *elDeg);
+
 /* Recompute a single list item (e.g. when one pass finishes LOS) */
 void sat_tracker_refreshPassItem(const datetime_t *utcNow, const gps_t *gps,
                                  sat_list_item_t *item);

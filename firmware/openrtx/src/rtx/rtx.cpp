@@ -67,6 +67,7 @@ static uint8_t   dwCurVfo     = 0;
 static long long dwNextSwitch = 0;
 static long long dwHoldUntil  = 0;
 static bool      dwHolding    = false;
+static bool      dwRxOnly     = false;  // VFO tuned by Dual Watch is RX only
 
 /* --- APRS one-shot beacon request --- */
 static volatile bool aprsBeaconPending = false;
@@ -100,7 +101,15 @@ static void applyChannelToStatus(rtxStatus_t *st, const channel_t *ch)
     st->rxTone      = ctcss_tone[ch->fm.rxTone];
     st->txToneEn    = (ch->mode == OPMODE_FM) ? ch->fm.txToneEn : 0;
     st->txTone      = ctcss_tone[ch->fm.txTone];
-    st->txDisable   = ch->rx_only ? 1 : 0;
+}
+
+/* TX is allowed only if nothing blocks it: call after anything that replaces
+ * rtxStatus or changes one of the locks. */
+static void updateTxDisable()
+{
+    rtxStatus.totTripped = totLocked;
+    rtxStatus.bclBlocked = bclLocked;
+    rtxStatus.txDisable  = (userTxDisable || dwRxOnly || totLocked || bclLocked) ? 1u : 0u;
 }
 
 static void switchOpModeIfNeeded()
@@ -136,6 +145,15 @@ static void switchOpModeIfNeeded()
     }
 
     radio_updateConfiguration();
+}
+
+static void tuneDualWatchVfo(uint8_t vfo)
+{
+    dwCurVfo = vfo;
+    dwRxOnly = dwVfo[vfo].rx_only;
+    applyChannelToStatus(&rtxStatus, &dwVfo[vfo]);
+    updateTxDisable();
+    switchOpModeIfNeeded();
 }
 
 #ifndef PLATFORM_DM32UV
@@ -549,6 +567,7 @@ void rtx_init(pthread_mutex_t *m)
     dwNextSwitch = 0;
     dwHoldUntil  = 0;
     dwHolding    = false;
+    dwRxOnly     = false;
     rxIdleSince  = 0;
     rxSaveNext   = 0;
     rxSaveAsleep = false;
@@ -663,6 +682,7 @@ void rtx_task()
             reconfigure = true;
             newCnf = NULL;
             dwCurVfo = dwUserVfo;
+            dwRxOnly = false;
             dwNextSwitch = now + 200;
             rxIdleSince = now;
         }
@@ -699,9 +719,7 @@ void rtx_task()
             }
         }
     }
-    rtxStatus.totTripped = totLocked;
-    rtxStatus.bclBlocked = bclLocked;
-    rtxStatus.txDisable  = (userTxDisable || totLocked || bclLocked) ? 1u : 0u;
+    updateTxDisable();
 #ifdef PLATFORM_DM32UV
     rtxStatus.amActive   = radio_dm32uv_isAmActive();
 #else
@@ -713,9 +731,14 @@ void rtx_task()
 #endif
 
     if (reconfigure) {
-        if (satRfActive)
+        if (satRfActive) {
+            /* The new configuration carries the user VFO: keep it for later and
+             * have the block below tune the satellite again. */
             savedUserRtx = rtxStatus;
-        switchOpModeIfNeeded();
+            satLastRxHz  = 0u;
+        } else {
+            switchOpModeIfNeeded();
+        }
     }
 
     // Satellite live Doppler RF controller (glitch-free RX retune + TX Doppler/CTCSS)
@@ -731,7 +754,8 @@ void rtx_task()
             }
             bool needFullCfg = (rtxStatus.opMode != OPMODE_FM)
                             || (rtxStatus.bandwidth != BW_25)
-                            || (satLastAprs != sat.isAprs);
+                            || (satLastAprs != sat.isAprs)
+                            || (satLastRxHz == 0u);
             rtxStatus.opMode      = OPMODE_FM;
             rtxStatus.bandwidth   = BW_25;
             rtxStatus.aprsEn      = sat.isAprs;
@@ -742,8 +766,7 @@ void rtx_task()
             if (sat.isRxOnly)
                 rtxStatus.txDisable = 1u;
 
-            int32_t df = (satLastRxHz > 0u)
-                       ? ((int32_t)sat.rxHz - (int32_t)satLastRxHz) : 1000000;
+            int32_t df = (int32_t)sat.rxHz - (int32_t)satLastRxHz;
             if (df < 0) df = -df;
 
             if (needFullCfg) {
@@ -769,6 +792,7 @@ void rtx_task()
             uint8_t curSt = rtxStatus.opStatus;
             rtxStatus = savedUserRtx;
             rtxStatus.opStatus = curSt;
+            updateTxDisable();
             switchOpModeIfNeeded();
             reconfigure = true;
         }
@@ -782,9 +806,7 @@ void rtx_task()
         if (ptt) {
             uint8_t txVfo = dwHolding ? dwCurVfo : dwUserVfo;
             if (dwCurVfo != txVfo) {
-                dwCurVfo = txVfo;
-                applyChannelToStatus(&rtxStatus, &dwVfo[dwCurVfo]);
-                switchOpModeIfNeeded();
+                tuneDualWatchVfo(txVfo);
                 reconfigure = true;
             }
             dwHoldUntil = now + 4000;
@@ -796,9 +818,7 @@ void rtx_task()
                 dwHolding = false;
             }
             if (!dwHolding && (now >= dwNextSwitch)) {
-                dwCurVfo ^= 1u;
-                applyChannelToStatus(&rtxStatus, &dwVfo[dwCurVfo]);
-                switchOpModeIfNeeded();
+                tuneDualWatchVfo(dwCurVfo ^ 1u);
                 reconfigure = true;
                 /* Give digital modes enough dwell time to acquire syncword */
                 long long dwell = (dwVfo[dwCurVfo].mode == OPMODE_FM) ? 180 : 380;
