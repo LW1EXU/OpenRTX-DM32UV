@@ -11,14 +11,17 @@
 #include <string.h>
 
 #define SAT_STORE_MAGIC   0x53415431u /* "SAT1" */
-#define SAT_STORE_VERSION 3u
+#define SAT_STORE_VERSION 2u
+/* Revision of the built-in frequencies. It goes in a field that older firmware reads
+ * and ignores: the saved catalog keeps working if the user goes back to one. */
+#define SAT_STORE_PROFILES 1u
 
 typedef struct {
     uint32_t  magic;
     uint16_t  version;
     uint16_t  count;
     uint16_t  crc;
-    uint16_t  reserved;
+    uint16_t  profiles;
     sat_qth_t qth;
     sat_entry_t sats[SAT_MAX_COUNT];
 } sat_blob_t;
@@ -230,9 +233,7 @@ void sat_store_init(void)
 
     if (readOk && storeBlob.version == SAT_STORE_VERSION) {
         /* Up-to-date catalog in flash: a new firmware may have newer orbits */
-        mergeBuiltins(false);
-    } else if (readOk && storeBlob.version == 2u) {
-        mergeBuiltins(true);
+        mergeBuiltins(storeBlob.profiles < SAT_STORE_PROFILES);
     } else if (readOk && storeBlob.version == 1u) {
         /* Migrate user's saved QTH/MinEl from v0.4.0 while replacing placeholder TLEs */
         sat_qth_t savedQth = storeBlob.qth;
@@ -255,6 +256,7 @@ bool sat_store_save(void)
         sat_store_init();
     storeBlob.magic   = SAT_STORE_MAGIC;
     storeBlob.version = SAT_STORE_VERSION;
+    storeBlob.profiles = SAT_STORE_PROFILES;
     storeBlob.crc     = computeBlobCrc(&storeBlob);
     if (!nvm_satWrite(0u, &storeBlob, sizeof(storeBlob)))
         return false;

@@ -76,6 +76,14 @@ static void setup()
     for (size_t i = 0; i < sat_store_count(); ++i)
         migrated.push_back(*sat_store_get(i));
     sat_store_getQth(&migratedQth);
+
+    /* What is saved can be read by older firmware: same version and layout */
+    REQUIRE(sat_store_save());
+    REQUIRE(nvm_satRead(0, &b, sizeof(b)));
+    REQUIRE(b.magic == 0x53415431u);
+    REQUIRE(b.version == 2);
+    REQUIRE(b.count == migrated.size());
+    REQUIRE(b.crc == crc_ccitt(&b.qth, sizeof(b) - offsetof(Blob, qth)));
     sat_store_loadDefaults();
 }
 
