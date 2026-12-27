@@ -227,3 +227,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** dstar_codec_worker.cpp, dstar_vocoder.c, tests/dstar/banco.py
 - **Verificación:** Banco PASA: PESQ 2,98 (OpenDMR 2,97; v0.4.4 2,16). La grabación real del micrófono sale con balance y nivel parecidos a los del 705. SIN PROBAR por aire.
 - **Siguiente paso:** Instalar con permiso de LW1EXU y comparar en el IC-705
+
+## PASO #028 | 2026-12-27 07:12:03 +0000 | v0.4.5 | CAMPO — v0.4.5 estable: probada en el radio
+
+- **Contexto:** `repo:claude/project-thread-qd68ez@bcef83d (9 modificados)` | Binario: `369792 B (sha256:87eaa6b3f210)`
+- **Detalle:** Mismo binario que v0.4.5-alpha.1, instalado el 2026-12-26 (91 sectores comparados, 28 s). LW1EXU: arranca, FM anda y D-Star funciona muy bien. La repetidora que no abría estaba apagada.
+- **Archivos:** releases/v0.4.5/, README.md, CHANGELOG.md, docs/
+- **Verificación:** Uso en el radio. M17, APRS y satélites sin volver a probar (código igual a v0.4.4)
+- **Siguiente paso:** Comparar el audio con OpenDMR
