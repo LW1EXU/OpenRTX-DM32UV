@@ -18,7 +18,7 @@ Marcar: `OK`, `FALLA` (con una nota) o `—` si todavía no aplica a la fase.
 - [ ] Colores: el logo de inicio sale **naranja** (si sale celeste, el panel toma BGR: ver `docs/hardware.md`)
 - [ ] La imagen ocupa la pantalla entera, derecha, sin bordes raros ni rayas
 - [ ] La pantalla de información (Menú → Información) muestra la versión y el commit
-- [ ] Todas las teclas responden: 0–9, `*`, `#`, verde, rojo, arriba, abajo, izquierda (P1), derecha (P2), SK1, SK2
+- [ ] Todas las teclas responden: 0–9, `*`, `#`, menú (☰), volver (casita), arriba, abajo, izquierda (P1), derecha (P2), SK1, SK2
 - [ ] Perilla: a la derecha sube la frecuencia, a la izquierda baja
 - [ ] Perilla: un paso (12,5 kHz) por cada clic, sin saltos ni pasos perdidos al girarla rápido
 - [ ] Luz de fondo: se prende, se apaga con el tiempo de espera, y el brillo cambia de 5 % a 100 % sin parpadeo
@@ -53,6 +53,16 @@ Marcar: `OK`, `FALLA` (con una nota) o `—` si todavía no aplica a la fase.
 - [ ] Recibe D-Star, muestra indicativo y mensaje
 - [ ] Transmite D-Star; el otro equipo lo decodifica
 - [ ] Funciona a través de repetidora (RPT1/RPT2)
+
+## Satélites y batería (v0.5.0)
+
+- [ ] Con GPS, el pie de `Satélites` dice `GPS`. La hora coincide con la del celular al segundo
+- [ ] El próximo pase de la ISS coincide con una web de pases: hora (±10 s) y elevación máxima (±1°)
+- [ ] Durante un pase, sin tocar teclas más de un minuto, el punto y los números siguen cambiando
+- [ ] Al abrir un satélite se escucha enseguida en su frecuencia, y también después de cambiar la potencia con `#`
+- [ ] En SO-50, `*` muestra 74.4 y vuelve a 67.0 después de transmitir
+- [ ] Transmitir 30 segundos en alta: el porcentaje de batería no se mueve, ni al soltar
+- [ ] Al pie, ☰ abajo a la izquierda y la casita a la derecha coinciden con las teclas
 
 ## Resultado
 

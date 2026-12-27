@@ -87,15 +87,24 @@ void rtc_terminate()
 datetime_t rtc_getTime()
 {
     datetime_t t = { 0 };
-    uint8_t s, m, h, dl, dh;
+    uint8_t s, m, h, dl, dh, again;
     int32_t days, year;
     uint32_t mon, mday;
 
+    /* The registers are read one by one while the clock runs: a tick between two
+     * reads could mix 10:59:59 and 11:00:00 into 11:59:59.  Read the seconds
+     * again at the end and repeat if they moved. */
     s = rtc_reg_read(RTC_VAL_S);
-    m = rtc_reg_read(RTC_VAL_M);
-    h = rtc_reg_read(RTC_VAL_H);
-    dl = rtc_reg_read(RTC_VAL_D_L);
-    dh = rtc_reg_read(RTC_VAL_D_H);
+    for (int tries = 0; tries < 3; tries++) {
+        m = rtc_reg_read(RTC_VAL_M);
+        h = rtc_reg_read(RTC_VAL_H);
+        dl = rtc_reg_read(RTC_VAL_D_L);
+        dh = rtc_reg_read(RTC_VAL_D_H);
+        again = rtc_reg_read(RTC_VAL_S);
+        if (again == s)
+            break;
+        s = again;
+    }
 
     t.second = (int8_t)(s & 0x3fu);
     t.minute = (int8_t)(m & 0x3fu);

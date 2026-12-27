@@ -11,6 +11,7 @@
 #include "core/event.h"
 #include "core/state.h"
 #include "core/battery.h"
+#include "rtx/rtx.h"
 #include "hwconfig.h"
 #include "interfaces/platform.h"
 #include "interfaces/nvmem.h"
@@ -19,6 +20,9 @@
 state_t state;
 pthread_mutex_t state_mutex;
 static long long int lastUpdate = 0;
+#if !defined(PLATFORM_GD77) && !defined(PLATFORM_DM1801)
+static battery_gauge_t batteryGauge;
+#endif
 
 // Commonly used frequency steps, expressed in Hz
 const uint32_t freq_steps[] = { 1000,  5000,  6250,  10000, 12500,
@@ -123,9 +127,9 @@ void state_task()
     pthread_mutex_lock(&state_mutex);
 
     /*
-     * Low-pass filtering with a time constant of 10s when updated at 1Hz
-     * Original computation: state.v_bat = 0.02*vbat + 0.98*state.v_bat
-     * Peak error is 18mV when input voltage is 49mV.
+     * Low-pass filtering, ignoring the voltage drop caused by the transmitter.
+     * The voltage is read before checking for a transmission: if one is starting,
+     * the sample is discarded.
      *
      * NOTE: GD77 and DM-1801 already have an hardware low-pass filter on the
      * vbat pin. Adding also the digital one seems to cause more troubles than
@@ -133,10 +137,13 @@ void state_task()
      */
     uint16_t vbat = platform_getVbat();
 #if defined(PLATFORM_GD77) || defined(PLATFORM_DM1801)
-    state.v_bat = vbat;
+    state.v_bat  = vbat;
+    state.charge = battery_getCharge(state.v_bat);
 #else
-    state.v_bat -= (state.v_bat * 2) / 100;
-    state.v_bat += (vbat * 2) / 100;
+    bool txOngoing = platform_getPttStatus() || rtx_isTransmitting();
+    battery_updateGauge(&batteryGauge, vbat, txOngoing, lastUpdate);
+    state.v_bat  = battery_gaugeVoltage(&batteryGauge);
+    state.charge = batteryGauge.charge;
 #endif
 
     /*
@@ -147,7 +154,6 @@ void state_task()
     uint16_t vol = platform_getVolumeLevel() + state.volume;
     state.volume = vol / 2;
 
-    state.charge = battery_getCharge(state.v_bat);
     state.rssi = rtx_getRssi();
 
 #ifdef CONFIG_RTC

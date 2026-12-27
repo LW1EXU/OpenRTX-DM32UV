@@ -834,14 +834,14 @@ TEST_CASE("Satellite SGP4 propagator, Doppler shift, 24h pass predictor, Grid & 
 
     /* 4) SatStore default catalog + strict chronological pass-list ordering + RIT/RF target */
     sat_tracker_init();
-    REQUIRE(sat_store_count() >= 8u);
+    REQUIRE(sat_store_count() >= 7u);
     REQUIRE(sat_store_save());
 
     datetime_t dt{};
     dt.year = 26; dt.month = 12; dt.date = 25; dt.hour = 5; dt.minute = 17; dt.second = 0;
     sat_list_item_t items[SAT_MAX_COUNT];
     size_t nList = sat_tracker_buildPassList(&dt, nullptr, items, SAT_MAX_COUNT);
-    REQUIRE(nList >= 8u);
+    REQUIRE(nList >= 7u);
     /* Every default satellite must have a pass within 48h and be strictly ordered by soonest pass */
     for (size_t i = 0; i < nList; ++i) {
         REQUIRE(items[i].hasPass);

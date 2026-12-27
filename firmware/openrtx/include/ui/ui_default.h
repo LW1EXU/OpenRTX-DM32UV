@@ -443,6 +443,10 @@ void _ui_drawTitle(const char *title);
  * @param left: text on the left side.
  * @param right: text on the right side, can be NULL.
  */
+// Icons printed on the two keys beside the arrows, to begin a footer hint with
+#define KEY_ICON_MENU "\1"
+#define KEY_ICON_BACK "\2"
+#define KEY_ICON_W    18
 void _ui_drawFooter(const char *left, const char *right);
 
 #endif /* UI_DEFAULT_H */

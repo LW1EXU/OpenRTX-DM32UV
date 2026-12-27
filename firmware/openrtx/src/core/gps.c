@@ -6,6 +6,7 @@
 
 #include "interfaces/platform.h"
 #include "core/gps.h"
+#include "core/datetime.h"
 #include <minmea.h>
 #include <stdio.h>
 #include "core/state.h"
@@ -17,19 +18,67 @@
 static bool gpsEnabled = false;
 
 #ifdef CONFIG_RTC
-static bool rtcSyncDone = false;
+// Seconds to add to the RTC to get the GPS time, and the last value measured
+static volatile int32_t clockDelta = 0;
+static int32_t lastDelta = INT32_MAX;
+
+/**
+ * \internal
+ * Compare the RTC with the GPS time. The first messages after power on may be
+ * some seconds off, until the receiver knows the leap seconds, and the RTC
+ * drifts: so the comparison never stops. Two equal readings in a row are needed.
+ */
 static void syncRtc(datetime_t timestamp)
 {
-    if(state.settings.gpsSetTime == false) {
-        rtcSyncDone = false;
+    if((timestamp.year < 24) || (timestamp.year > 79)
+       || (timestamp.month < 1) || (timestamp.month > 12)
+       || (timestamp.date < 1) || (timestamp.date > 31)
+       || (timestamp.hour < 0) || (timestamp.minute < 0)
+       || (timestamp.second < 0))
+        return;
+
+    datetime_t rtc = platform_getCurrentTime();
+    int32_t delta  = datetime_diffSeconds(&timestamp, &rtc);
+    int64_t change = (int64_t) delta - lastDelta;
+    lastDelta = delta;
+    if((change < -1) || (change > 1))
+        return;
+
+    // One second is the resolution of both clocks
+    if((delta >= -1) && (delta <= 1))
+    {
+        clockDelta = 0;
         return;
     }
 
-    if(rtcSyncDone)
+    if(state.settings.gpsSetTime)
+    {
+        platform_setTime(timestamp);
+        gps_clearClockDelta();
         return;
+    }
 
-    platform_setTime(timestamp);
-    rtcSyncDone = true;
+    clockDelta = delta;
+}
+
+int32_t gps_getClockDelta()
+{
+    return clockDelta;
+}
+
+void gps_clearClockDelta()
+{
+    clockDelta = 0;
+    lastDelta  = INT32_MAX;
+}
+#else
+int32_t gps_getClockDelta()
+{
+    return 0;
+}
+
+void gps_clearClockDelta()
+{
 }
 #endif
 

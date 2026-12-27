@@ -1231,6 +1231,14 @@ dm32uv_dsp_test = executable('dm32uv_dsp_test',
                               sources : unit_test_src + ['tests/unit/dm32uv_dsp_test.cpp'],
                               kwargs  : unit_test_opts)
 
+satellites_test = executable('satellites_test',
+                             sources : unit_test_src + ['tests/unit/satellites.cpp'],
+                             kwargs  : unit_test_opts)
+
+battery_gauge_test = executable('battery_gauge_test',
+                                sources : unit_test_src + ['tests/unit/battery_gauge.cpp'],
+                                kwargs  : unit_test_opts)
+
 test('M17 Golay Unit Test',   m17_golay_test)
 test('M17 Viterbi Unit Test', m17_viterbi_test)
 test('M17 Demodulator Test',  m17_demodulator_test)
@@ -1245,3 +1253,5 @@ test('M17 Packet Frame Test', m17_packet_test)
 test('DSP Oversampling Test', dsp_oversampling_test)
 test('GFX Text Test',        gfx_text_test)
 test('DM-32UV DSP & Protocol Test', dm32uv_dsp_test)
+test('Satellites Test',      satellites_test)
+test('Battery Gauge Test',   battery_gauge_test)

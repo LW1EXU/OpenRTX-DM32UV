@@ -259,3 +259,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** firmware/openrtx/src/ui/default/, graphics.c, ui_default.h, SpanishStrings.h, UbuntuLatin1.h, reflectors.c, tests/qemu/
 - **Verificación:** Catch2 13/13. C-SKY 379352 B. QEMU 4/4: ajustes falló corriendo las cuatro a la vez y pasó sola. Capturas revisadas, con recepción D-Star y M17 simulada. SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar y revisar en el radio. Después: canales y zonas, escáner y escuchados
+
+## PASO #032 | 2026-12-27 08:38:41 +0000 | v0.5.0-dev | CODE — Satélites revisados, batería estable al transmitir, iconos de teclas y créditos
+
+- **Contexto:** `repo:claude/project-thread-9rc9cx@d03ee27 (35 modificados)` | Binario: `384728 B (sha256:2d66e1b3c8e4)`
+- **Detalle:** SGP4 comparado con la librería sgp4 en los 9 satélites: el cálculo estaba bien. Error principal: reloj (30 s = 29° en la ISS); ahora se corrige con el GPS. Seguimiento quieto: el apagado de pantalla cortaba el dibujo. RX quedaba en la frecuencia del VFO tras reconfigurar. ISS APRS a 437.825 (ARISS). Datos orbitales de CelesTrak del 26 y 27/12. Batería: battery_updateGauge(). Iconos de las teclas en lugar de colores (LW1EXU: menú a la izquierda). Créditos: Santiago Vahnovan LW1EXU.
+- **Archivos:** sat_sgp4.c, sat_store.c, sat_tracker.c, ui_sat.c, gps.c, datetime.c, battery.c, state.c, threads.c, rtx.cpp, rtc_hd2.c, ui.c, ui_menu.c, tools/satelites-keps.py, tests/unit/satellites.cpp, tests/unit/battery_gauge.cpp
+- **Verificación:** Catch2 15/15. C-SKY 384728 B, heap 71608 B. QEMU 4/4, con DM32_GRAMQUIET a 50 ms: con 100, igual al período de dibujo, la captura dependía del azar. SIN PROBAR en el radio.
+- **Siguiente paso:** Instalar y revisar en el radio con tests/hardware/checklist.md. Después: canales y zonas, escáner y escuchados

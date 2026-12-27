@@ -21,6 +21,7 @@
 #include "protocols/APRS/aprs.h"
 #include "rtx/rtx.h"
 #include "interfaces/platform.h"
+#include "interfaces/delays.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -37,19 +38,65 @@ static size_t passCount = 0u;
 static bool passListValid = false;
 static double passListJd = 0.0;
 static uint32_t passListRev = 0u;
+static double lastLookJd = 0.0;     /* Last update of the elevations in the list */
 
-/* Curated Maidenhead presets + custom editing via USB or Up/Down */
+/* Restoring the built-in catalog erases what was loaded by cable: ask twice */
+#define RESET_CONFIRM_MS 4000
+static long long resetArmTick = 0;
+
+bool ui_sat_isResetArmed(void)
+{
+    return (resetArmTick != 0) && ((getTick() - resetArmTick) < RESET_CONFIRM_MS);
+}
+
+static const char *obsLabel(sat_obs_src_t src)
+{
+    switch (src) {
+        case SAT_OBS_GPS:      return "GPS";
+        case SAT_OBS_LAST_GPS: return "Últ. GPS";
+        default:               return "Manual";
+    }
+}
+
+/* Orbits lose about a second per week in the best case, much more for low ones */
+static color_t tleAgeColor(int16_t days)
+{
+    if (days < 0)   return color_grey;
+    if (days <= 7)  return sat_green;
+    if (days <= 14) return yellow_fab413;
+    return sat_red;
+}
+
+/* Age of the oldest orbital data in the catalog */
+static int16_t oldestTle(void)
+{
+    int16_t oldest = -1;
+    for (size_t i = 0; i < sat_store_count(); ++i) {
+        int16_t age = sat_tracker_tleAge(i, &last_state.time);
+        if (age > oldest)
+            oldest = age;
+    }
+    return oldest;
+}
+
+/* Locators of some cities, besides the GPS position and the one loaded by cable */
 static const char *const gridPresets[] = {
     "GF05tj", /* Buenos Aires */
-    "FF78wn", /* Cordoba */
-    "FF57ob", /* Mendoza */
-    "FF99pr", /* Rosario */
+    "GF15ab", /* La Plata */
+    "GF11fx", /* Mar del Plata */
+    "FF97qb", /* Rosario */
+    "FF78vn", /* Cordoba */
+    "FF57nc", /* Mendoza */
+    "FG73je", /* Tucuman */
+    "FG75gf", /* Salta */
+    "FF51xb", /* Neuquen */
+    "FD55ue", /* Ushuaia */
     "GF15wc", /* Montevideo */
-    "FF46rq", /* Santiago */
-    "GG66pj", /* Sao Paulo */
-    "FN31pr", /* New York */
+    "FF46pn", /* Santiago */
+    "GG66qk", /* Sao Paulo */
+    "FN20xr", /* New York */
     "IO91wm", /* London */
-    "IN80dj", /* Madrid */
+    "IN80dk", /* Madrid */
 };
 #define NUM_GRID_PRESETS (sizeof(gridPresets) / sizeof(gridPresets[0]))
 
@@ -72,7 +119,7 @@ static void refreshListAt(const datetime_t *utc, const gps_t *gps, bool showBann
         drawCalculatingBanner();
     sat_tracker_syncGpsNow(gps);
     passCount = sat_tracker_buildPassList(utc, gps, passList, SAT_MAX_COUNT);
-    passListJd = sat_datetime_to_jd(utc);
+    passListJd = sat_tracker_clockToJd(utc);
     passListRev = sat_store_revision();
     passListValid = true;
 }
@@ -146,7 +193,7 @@ static void fmtFreqMhz(char *buf, size_t len, uint32_t hz)
 /* --- Screen 1: MENU_SAT_LIST (Pass schedule + Settings entry) --- */
 void _ui_drawMenuSatList(ui_state_t *ui_state)
 {
-    double nowJd = sat_datetime_to_jd(&last_state.time);
+    double nowJd = sat_tracker_clockToJd(&last_state.time);
     bool needFullRebuild = !passListValid
                         || (sat_store_revision() != passListRev)
                         || (nowJd < (passListJd - 60.0 / 86400.0))
@@ -155,6 +202,11 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
     if (needFullRebuild) {
         refreshListAt(&last_state.time, &last_state.gps_data, true);
     } else {
+        /* The elevation of the satellites passing now, once per second */
+        bool updateLook = (nowJd < lastLookJd) || ((nowJd - lastLookJd) >= (0.9 / 86400.0));
+        if (updateLook)
+            lastLookJd = nowJd;
+
         /* Update countdowns in O(N) arithmetic (0 ms); only refresh a single sat if it finishes LOS */
         bool needResort = false;
         for (size_t i = 0; i < passCount; ++i) {
@@ -172,16 +224,24 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
                 sat_tracker_refreshPassItem(&last_state.time, &last_state.gps_data, &passList[i]);
                 needResort = true;
             }
+            if (updateLook && passList[i].inProgress)
+                sat_tracker_refreshLook(nowJd, &last_state.gps_data, &passList[i]);
         }
-        if (needResort)
+        if (needResort) {
+            /* The cursor follows the satellite, not the row */
+            size_t cur = ui_state->menu_selected;
+            uint8_t curSat = (cur < passCount) ? passList[cur].satIdx : 0u;
             sat_tracker_sortPassList(passList, passCount);
+            for (size_t i = 0; (cur < passCount) && (i < passCount); ++i) {
+                if (passList[i].satIdx == curSat) {
+                    ui_state->menu_selected = (uint8_t)i;
+                    break;
+                }
+            }
+        }
     }
 
     gfx_clearScreen();
-
-    sat_obs_t obs;
-    bool usingGps = false;
-    sat_tracker_resolveObs(&last_state.gps_data, &obs, &usingGps);
 
     _ui_drawTitle("Satélites");
 
@@ -241,15 +301,18 @@ void _ui_drawMenuSatList(ui_state_t *ui_state)
     }
 
     /* Footer hint: the passes need the time, and a location */
-    if (last_state.time.year < 24u)
-        _ui_drawFooter("Falta poner la hora", "Roja: volver");
+    int16_t age = oldestTle();
+    if (age < 0)
+        _ui_drawFooter("Falta poner la hora", KEY_ICON_BACK "volver");
+    else if (age > 14)
+        _ui_drawFooter("Órbitas viejas", obsLabel(sat_tracker_obsSource(&last_state.gps_data)));
     else
-        _ui_drawFooter("Verde: seguir", usingGps ? "Con GPS" : "Sin GPS");
+        _ui_drawFooter(KEY_ICON_MENU "seguir", obsLabel(sat_tracker_obsSource(&last_state.gps_data)));
 #if CONFIG_SCREEN_HEIGHT < 300
     gfx_drawHLine((int16_t)(CONFIG_SCREEN_HEIGHT - 20), 1, color_grey);
     point_t fp = { (int16_t)(CONFIG_SCREEN_WIDTH / 2), (int16_t)(CONFIG_SCREEN_HEIGHT - 6) };
     gfx_print(fp, FONT_SIZE_6PT, TEXT_ALIGN_CENTER, sat_dim,
-              "Verde: seguir  *: actualizar");
+              "Menu: seguir  *: actualizar");
 #endif
 }
 
@@ -364,7 +427,7 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
               "Dist %d km", rngI);
     ry += 17;
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
-              "Máx %2d° %s", maxI, sn.usingGps ? "GPS" : "QTH");
+              "Máx %2d° %s", maxI, obsLabel(sn.obsSrc));
     ry += 17;
     gfx_print((point_t){ rxCol, ry }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT,
               (sn.ritHz != 0) ? yellow_fab413 : sat_dim,
@@ -394,7 +457,7 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
     int16_t infoY = (int16_t)(fY + 60);
     if (sn.txCtcssX10 > 0u) {
         gfx_print((point_t){ 8, infoY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, color_white,
-                  "Tono %u.%u  %s  SQL %u",
+                  sn.arming ? "Tono %u.%u  Activar: 2 s de PTT" : "Tono %u.%u  %s  SQL %u",
                   (unsigned)(sn.txCtcssX10 / 10u), (unsigned)(sn.txCtcssX10 % 10u),
                   pwr, (unsigned)last_state.settings.sqlLevel);
     } else {
@@ -404,7 +467,7 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
 
     /* Pass window (local clock AOS-LOS + duration) */
     int16_t extraY = (int16_t)(infoY + 19);
-    if (last_state.time.year < 24u && CONFIG_SCREEN_HEIGHT >= 300) {
+    if (sn.tleAgeDays < 0 && CONFIG_SCREEN_HEIGHT >= 300) {
         gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_red,
                   "Falta la hora: GPS o Ajustes");
         extraY += 18;
@@ -430,8 +493,14 @@ void _ui_drawMenuSatTrack(ui_state_t *ui_state)
                       "ARISS: %s", latest.src);
         } else {
             gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT, sat_cyan,
-                      "Verde: enviar baliza");
+                      "Menú: enviar baliza");
         }
+        extraY += 18;
+    }
+    if (sn.tleAgeDays >= 0 && CONFIG_SCREEN_HEIGHT >= 300) {
+        gfx_print((point_t){ 8, extraY }, FONT_SIZE_6PT, TEXT_ALIGN_LEFT,
+                  tleAgeColor(sn.tleAgeDays), "Órbita de hace %d días%s", (int)sn.tleAgeDays,
+                  sn.canArm ? "   *: activar" : "");
     }
 
     /* 5) Live S-Meter bar at bottom (essential for hand-pointing Yagi/whip) */
@@ -470,11 +539,17 @@ void _ui_drawSettingsSat(ui_state_t *ui_state)
     sniprintf(vals[0], sizeof(vals[0]), "%s", qth.locMode ? "Manual" : "GPS");
     sniprintf(vals[1], sizeof(vals[1]), "%s", gridBuf);
     sniprintf(vals[2], sizeof(vals[2]), "%u°", (unsigned)qth.minElDeg);
-    sniprintf(vals[3], sizeof(vals[3]), "%u, %u.%03u",
-              (unsigned)sat_store_count(), (unsigned)qth.tleYear, (unsigned)qth.tleDay);
+    int16_t age = oldestTle();
+    if (ui_sat_isResetArmed())
+        sniprintf(vals[3], sizeof(vals[3]), "¿De fábrica?");
+    else if (age >= 0)
+        sniprintf(vals[3], sizeof(vals[3]), "%u, hace %d d", (unsigned)sat_store_count(), (int)age);
+    else
+        sniprintf(vals[3], sizeof(vals[3]), "%u, %u.%03u",
+                  (unsigned)sat_store_count(), (unsigned)qth.tleYear, (unsigned)qth.tleDay);
 
     static const char *const names[4] = {
-        "Ubicación", "Locator", "Elevación mín.", "Catálogo TLE"
+        "Ubicación", "Locator", "Elevación mín.", "Órbitas"
     };
 
     const int16_t rowH = 31;
@@ -494,17 +569,65 @@ void _ui_drawSettingsSat(ui_state_t *ui_state)
                   sel ? color_black : yellow_fab413, "%s", vals[i]);
     }
 
-    /* Show exact Lat/Lon coordinates at bottom */
-    int32_t lat = qth.manLatMicroDeg;
-    int32_t lon = qth.manLonMicroDeg;
+    /* Show the position in use and where it comes from */
+    sat_obs_t obs;
+    sat_tracker_resolveObs(&last_state.gps_data, &obs, NULL);
+    int32_t lat = (int32_t)floor(obs.latDeg * 1000000.0 + 0.5);
+    int32_t lon = (int32_t)floor(obs.lonDeg * 1000000.0 + 0.5);
     int32_t aLat = lat < 0 ? -lat : lat;
     int32_t aLon = lon < 0 ? -lon : lon;
     gfx_print((point_t){ 0, (int16_t)(CONFIG_SCREEN_HEIGHT - 38) },
               FONT_SIZE_6PT, TEXT_ALIGN_CENTER, sat_cyan,
-              "QTH: %c%ld.%03ld %c%ld.%03ld",
+              "%s: %c%ld.%03ld %c%ld.%03ld",
+              obsLabel(sat_tracker_obsSource(&last_state.gps_data)),
               (lat < 0) ? 'S' : 'N', (long)(aLat / 1000000), (long)((aLat % 1000000) / 1000),
-              (lon < 0) ? 'W' : 'E', (long)(aLon / 1000000), (long)((aLon % 1000000) / 1000));
-    _ui_drawFooter("Verde: cambiar", "*: guardar");
+              (lon < 0) ? 'O' : 'E', (long)(aLon / 1000000), (long)((aLon % 1000000) / 1000));
+    _ui_drawFooter(ui_sat_isResetArmed() ? KEY_ICON_MENU "confirmar" : KEY_ICON_MENU "cambiar",
+                   "*: guardar");
+}
+
+/* Next locator: cities, then the last GPS position and the one the user had */
+static void nextLocator(sat_qth_t *qth)
+{
+    static int32_t userLat = 0, userLon = 0;
+    static bool hasUser = false;
+
+    char cur[7];
+    aprs_latLonToMaidenhead(qth->manLatMicroDeg, qth->manLonMicroDeg, cur);
+
+    size_t next = NUM_GRID_PRESETS;
+    for (size_t i = 0; i < NUM_GRID_PRESETS; ++i) {
+        if (strcmp(cur, gridPresets[i]) == 0)
+            next = i + 1u;
+    }
+
+    bool isGps = qth->hasLastGps && (qth->manLatMicroDeg == qth->gpsLatMicroDeg)
+              && (qth->manLonMicroDeg == qth->gpsLonMicroDeg);
+    bool isPreset = (next != NUM_GRID_PRESETS)
+                 || (strcmp(cur, gridPresets[NUM_GRID_PRESETS - 1u]) == 0);
+    if (!isPreset && !isGps) {
+        /* Not from this list: keep it so that it can be chosen again */
+        userLat = qth->manLatMicroDeg;
+        userLon = qth->manLonMicroDeg;
+        hasUser = true;
+        next = 0u;
+    } else if (isGps) {
+        next = hasUser ? (NUM_GRID_PRESETS + 1u) : 0u;
+    } else if (next == NUM_GRID_PRESETS && !qth->hasLastGps) {
+        next = hasUser ? (NUM_GRID_PRESETS + 1u) : 0u;
+    }
+
+    if (next < NUM_GRID_PRESETS) {
+        sat_maidenhead_to_latlon(gridPresets[next],
+                                 &qth->manLatMicroDeg, &qth->manLonMicroDeg);
+    } else if (next == NUM_GRID_PRESETS) {
+        qth->manLatMicroDeg = qth->gpsLatMicroDeg;
+        qth->manLonMicroDeg = qth->gpsLonMicroDeg;
+        qth->manAltM        = qth->gpsAltM;
+    } else {
+        qth->manLatMicroDeg = userLat;
+        qth->manLonMicroDeg = userLon;
+    }
 }
 
 void ui_sat_cycleSetting(uint8_t item)
@@ -515,18 +638,7 @@ void ui_sat_cycleSetting(uint8_t item)
     if (item == 0u) {
         qth.locMode = qth.locMode ? 0u : 1u;
     } else if (item == 1u) {
-        /* Cycle through curated Maidenhead Grid presets */
-        char curGrid[7];
-        aprs_latLonToMaidenhead(qth.manLatMicroDeg, qth.manLonMicroDeg, curGrid);
-        size_t nextIdx = 0u;
-        for (size_t i = 0; i < NUM_GRID_PRESETS; ++i) {
-            if (strncmp(curGrid, gridPresets[i], 4) == 0) {
-                nextIdx = (i + 1u) % NUM_GRID_PRESETS;
-                break;
-            }
-        }
-        sat_maidenhead_to_latlon(gridPresets[nextIdx],
-                                 &qth.manLatMicroDeg, &qth.manLonMicroDeg);
+        nextLocator(&qth);
     } else if (item == 2u) {
         static const uint8_t elSteps[4] = { 0u, 5u, 10u, 15u };
         uint8_t nxt = 5u;
@@ -538,7 +650,13 @@ void ui_sat_cycleSetting(uint8_t item)
         }
         qth.minElDeg = nxt;
     } else if (item == 3u) {
+        if (!ui_sat_isResetArmed()) {
+            resetArmTick = getTick();
+            return;
+        }
+        resetArmTick = 0;
         sat_store_loadDefaults();
+        sat_store_getQth(&qth);
     }
 
     sat_store_setQth(&qth);

@@ -182,14 +182,66 @@ void _ui_drawTitle(const char *title)
 #endif
 }
 
+#if CONFIG_SCREEN_HEIGHT >= 300
+/*
+ * Footer hint. It may start with the icon printed on the key: the colors of the
+ * keys are not the same on every unit, the icons are.
+ */
+static void _ui_drawHint(int16_t x, const char *text)
+{
+    static const uint16_t house[11] =
+    {
+        0x020, 0x070, 0x0F8, 0x1DC, 0x38E, 0x777, 0x2FA, 0x0F8, 0x0D8, 0x0D8, 0x0D8
+    };
+    const int16_t top = 297;
+
+    if (*text == KEY_ICON_MENU[0])
+    {
+        for (int16_t y = 0; y < 3; y++)
+        {
+            point_t dot = { x, (int16_t) (top + 1 + y * 4) };
+            point_t bar = { (int16_t) (x + 4), dot.y };
+            gfx_drawRect(dot, 2, 2, yellow_fab413, true);
+            gfx_drawRect(bar, 9, 2, yellow_fab413, true);
+        }
+    }
+    else if (*text == KEY_ICON_BACK[0])
+    {
+        for (int16_t y = 0; y < 11; y++)
+        {
+            for (int16_t i = 0; i < 11; i++)
+            {
+                if (house[y] & (0x400 >> i))
+                    gfx_setPixel((point_t) { (int16_t) (x + 1 + i), (int16_t) (top + y) },
+                                 yellow_fab413);
+            }
+        }
+    }
+    else
+    {
+        gfx_print((point_t) { x, 309 }, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_soft,
+                  "%s", text);
+        return;
+    }
+
+    gfx_print((point_t) { (int16_t) (x + KEY_ICON_W), 309 }, FONT_SIZE_8PT,
+              TEXT_ALIGN_LEFT, color_soft, "%s", text + 1);
+}
+#endif
+
 void _ui_drawFooter(const char *left, const char *right)
 {
 #if CONFIG_SCREEN_HEIGHT >= 300
-    point_t pos = { layout.horizontal_pad, 309 };
     gfx_drawHLine(290, 1, color_grey);
-    gfx_print(pos, FONT_SIZE_8PT, TEXT_ALIGN_LEFT, color_soft, "%s", left);
+    _ui_drawHint(layout.horizontal_pad, left);
     if (right != NULL)
-        gfx_print(pos, FONT_SIZE_8PT, TEXT_ALIGN_RIGHT, color_soft, "%s", right);
+    {
+        bool icon = (*right == KEY_ICON_MENU[0]) || (*right == KEY_ICON_BACK[0]);
+        int16_t w = (int16_t) gfx_getTextWidth(FONT_SIZE_8PT, icon ? right + 1 : right);
+        if (icon)
+            w += KEY_ICON_W;
+        _ui_drawHint((int16_t) (CONFIG_SCREEN_WIDTH - layout.horizontal_pad - w), right);
+    }
 #else
     (void) left;
     (void) right;
@@ -198,15 +250,15 @@ void _ui_drawFooter(const char *left, const char *right)
 
 static void _ui_drawMenuFooter()
 {
-    _ui_drawFooter("Verde: entrar", "Roja: volver");
+    _ui_drawFooter(KEY_ICON_MENU "entrar", KEY_ICON_BACK "volver");
 }
 
 static void _ui_drawValuesFooter(const ui_state_t *ui_state)
 {
     if (ui_state->edit_mode)
-        _ui_drawFooter("Perilla: ajustar", "Verde: listo");
+        _ui_drawFooter("Perilla: ajustar", KEY_ICON_MENU "listo");
     else
-        _ui_drawFooter("Verde: cambiar", "Roja: volver");
+        _ui_drawFooter(KEY_ICON_MENU "cambiar", KEY_ICON_BACK "volver");
 }
 
 /*
@@ -251,7 +303,14 @@ static void _ui_drawMenuRow(int16_t y, const char *name, const char *value,
 
     gfx_print(pos, font, TEXT_ALIGN_LEFT, text_color, "%s", name);
     if (value[0] != '\0')
-        gfx_print(pos, LIST_VALUE_FONT, TEXT_ALIGN_RIGHT, value_color, "%s", value);
+    {
+        // The same for a long value, like the version of a test build
+        fontSize_t value_font = LIST_VALUE_FONT;
+        if ((gfx_getTextWidth(font, name) + gfx_getTextWidth(value_font, value)
+             + 2 * LIST_MARGIN + 6) > CONFIG_SCREEN_WIDTH)
+            value_font = FONT_SIZE_6PT;
+        gfx_print(pos, value_font, TEXT_ALIGN_RIGHT, value_color, "%s", value);
+    }
 }
 
 void _ui_drawMenuList(uint8_t selected, int (*getCurrentEntry)(char *buf, uint8_t max_len, uint8_t index))
@@ -1028,7 +1087,7 @@ void _ui_drawMenuContacts(ui_state_t* ui_state)
     _ui_drawTitle(currentLanguage->contacts);
     // Print contact entries
     _ui_drawMenuList(ui_state->menu_selected, _ui_getContactName);
-    _ui_drawFooter("", "Roja: volver");
+    _ui_drawFooter("", KEY_ICON_BACK "volver");
 }
 
 #ifdef CONFIG_GPS
@@ -1138,7 +1197,7 @@ void _ui_drawMenuGPS()
                      CONFIG_SCREEN_HEIGHT / 3,
                      last_state.gps_data.satellites,
                      last_state.gps_data.active_sats);
-    _ui_drawFooter("", "Roja: volver");
+    _ui_drawFooter("", KEY_ICON_BACK "volver");
 }
 #endif
 
@@ -1219,12 +1278,36 @@ void _ui_drawMenuInfo(ui_state_t* ui_state)
     // Print menu entries
     _ui_drawMenuListValue(ui_state, ui_state->menu_selected, _ui_getInfoEntryName,
                            _ui_getInfoValueName);
-    _ui_drawFooter("", "Roja: volver");
+    _ui_drawFooter(KEY_ICON_MENU "créditos", KEY_ICON_BACK "volver");
 }
 
 void _ui_drawMenuAbout(ui_state_t* ui_state)
 {
     gfx_clearScreen();
+
+#if CONFIG_SCREEN_HEIGHT >= 300
+    // Everything fits: the author of this fork, then the OpenRTX team
+    (void) ui_state;
+    _ui_drawTitle(currentLanguage->about);
+    gfx_print((point_t) { 0, 58 }, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, color_white,
+              "OpenRTX DM-32UV");
+    gfx_print((point_t) { 0, 80 }, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_soft,
+              "Creador de este fork");
+    gfx_print((point_t) { 0, 102 }, FONT_SIZE_10PT, TEXT_ALIGN_CENTER, yellow_fab413,
+              "Santiago Vahnovan");
+    gfx_print((point_t) { 0, 125 }, FONT_SIZE_12PT, TEXT_ALIGN_CENTER, yellow_fab413,
+              "LW1EXU");
+    gfx_drawHLine(136, 1, color_grey);
+    gfx_print((point_t) { 0, 154 }, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_soft,
+              "Equipo de OpenRTX");
+    point_t line = { 0, 174 };
+    for (uint8_t i = 1; i < author_num; i++)
+    {
+        gfx_print(line, FONT_SIZE_8PT, TEXT_ALIGN_CENTER, color_white, "%s", authors[i]);
+        line.y += 18;
+    }
+    _ui_drawFooter("", KEY_ICON_BACK "volver");
+#else
 
     point_t logo_pos;
     if(CONFIG_SCREEN_HEIGHT >= 100)
@@ -1255,6 +1338,7 @@ void _ui_drawMenuAbout(ui_state_t* ui_state)
         gfx_print(pos, layout.menu_font, TEXT_ALIGN_LEFT, color_white, authors[elem]);
         pos.y += layout.menu_h;
     }
+#endif
 }
 
 void _ui_drawSettingsDisplay(ui_state_t* ui_state)
@@ -1297,7 +1381,7 @@ void _ui_drawSettingsTimeDate()
     gfx_print(layout.line3_large_pos, layout.input_font, TEXT_ALIGN_CENTER,
               color_white, "%02d:%02d:%02d",
               local_time.hour, local_time.minute, local_time.second);
-    _ui_drawFooter("Verde: cambiar", "Roja: volver");
+    _ui_drawFooter(KEY_ICON_MENU "cambiar", KEY_ICON_BACK "volver");
 }
 
 void _ui_drawSettingsTimeDateSet(ui_state_t* ui_state)
@@ -1337,7 +1421,7 @@ void _ui_drawSettingsTimeDateSet(ui_state_t* ui_state)
               color_white, ui_state->new_date_buf);
     gfx_print(layout.line3_large_pos, layout.input_font, TEXT_ALIGN_CENTER,
               color_white, ui_state->new_time_buf);
-    _ui_drawFooter("Verde: guardar", "Roja: cancelar");
+    _ui_drawFooter(KEY_ICON_MENU "guardar", KEY_ICON_BACK "cancelar");
 }
 #endif
 
@@ -1423,7 +1507,7 @@ void _ui_drawSettingsDstar(ui_state_t* ui_state)
     {
         _ui_drawMenuListValue(ui_state, ui_state->menu_selected, _ui_getDstarEntryName,
                               _ui_getDstarValueName);
-        _ui_drawFooter("Verde: cambiar", "Roja: volver");
+        _ui_drawFooter(KEY_ICON_MENU "cambiar", KEY_ICON_BACK "volver");
     }
 }
 #endif
@@ -1516,7 +1600,7 @@ void _ui_drawMenuAprs(ui_state_t *ui_state)
         _ui_drawMenuListValue(ui_state, ui_state->menu_selected,
                               _ui_getAprsHeardEntryName,
                               _ui_getAprsHeardValueName);
-        _ui_drawFooter("Verde: ver", "*: borrar");
+        _ui_drawFooter(KEY_ICON_MENU "ver", "*: borrar");
     } else {
         _ui_drawTitle("APRS");
         gfx_print(layout.line2_pos, layout.menu_font, TEXT_ALIGN_CENTER,
@@ -1617,7 +1701,7 @@ void _ui_drawMenuAprsDetail(ui_state_t *ui_state)
         y += step;
     }
 
-    _ui_drawFooter("", "Roja: volver");
+    _ui_drawFooter("", KEY_ICON_BACK "volver");
 }
 
 static ui_state_t *reflDrawState = NULL;
@@ -1686,7 +1770,7 @@ void _ui_drawMenuReflector(ui_state_t* ui_state)
                           _ui_getReflectorEntryName,
                           _ui_getReflectorValueName);
     if (ui_state->menu_selected == REFL_ITEM_APPLY)
-        _ui_drawFooter("Verde: aplicar", "Roja: volver");
+        _ui_drawFooter(KEY_ICON_MENU "aplicar", KEY_ICON_BACK "volver");
     else
         _ui_drawValuesFooter(ui_state);
 }
@@ -1728,7 +1812,7 @@ void _ui_drawSettingsReset2Defaults(ui_state_t* ui_state)
     }
 
     drawcnt++;
-    _ui_drawFooter("Verde: aceptar", "Roja: volver");
+    _ui_drawFooter(KEY_ICON_MENU "aceptar", KEY_ICON_BACK "volver");
 }
 
 void _ui_drawSettingsModes(ui_state_t* ui_state)

@@ -17,6 +17,7 @@
 #include "rtx/OpMode_DSTAR.hpp"
 #endif
 #include "core/state.h"
+#include "core/gps.h"
 #include "core/utils.h"
 #include "core/sat_store.h"
 #include "core/sat_tracker.h"
@@ -147,6 +148,13 @@ static void aprsDummySink(const int16_t *samples, size_t nsamples, void *ctx)
 }
 #endif
 
+static volatile bool aprsTxActive = false;
+
+bool rtx_isTransmitting()
+{
+    return aprsTxActive || (rtxStatus.opStatus == TX);
+}
+
 static void runAprsBeacon()
 {
     aprsBeaconPending = false;
@@ -208,7 +216,9 @@ static void runAprsBeacon()
     platform_ledOff(GREEN);
     platform_ledOn(RED);
     /* 40 ms clean carrier settle + HDLC preamble flags + stuffed AX.25 frame */
+    aprsTxActive = true;
     radio_dm32uv_aprsTxBits(freq, txPower, 40u, nrziBuf, nbits);
+    aprsTxActive = false;
     platform_ledOff(RED);
 
     /* Restore normal opMode and RX */
@@ -340,6 +350,7 @@ static void runBench(const char *cmd)
             dt.second = (uint8_t)ss;
 #ifdef CONFIG_RTC
             platform_setTime(dt);
+            gps_clearClockDelta();
 #endif
             snprintf(reply, sizeof(reply), "\nSAT TIME OK %04d-%02d-%02d %02d:%02d:%02dZ\n",
                      yr, mo, dy, hh, mm, ss);
@@ -746,7 +757,9 @@ void rtx_task()
                        ? ((int32_t)sat.rxHz - (int32_t)satLastRxHz) : 1000000;
             if (df < 0) df = -df;
 
-            if (needFullCfg) {
+            /* A new user configuration (power, squelch...) carries the VFO
+             * frequency: put the satellite one back right away. */
+            if (needFullCfg || reconfigure) {
                 rtxStatus.rxFrequency = sat.rxHz;
                 satLastRxHz = sat.rxHz;
                 satLastAprs = sat.isAprs;

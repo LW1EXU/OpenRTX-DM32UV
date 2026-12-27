@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-#define SAT_ARC_POINTS 9u
+#define SAT_ARC_POINTS 13u
 
 typedef struct {
     uint16_t epochYear;   /* Full year, e.g. 2026 */

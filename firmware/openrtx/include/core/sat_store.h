@@ -73,6 +73,9 @@ void sat_store_setQth(const sat_qth_t *qth);
 /* Update cached GPS fix silently without invalidating UI pass cache revision */
 void sat_store_updateGpsCache(int32_t latMicroDeg, int32_t lonMicroDeg, int16_t altM);
 
+/* True if the last GPS position is far from the saved one: worth a flash write */
+bool sat_store_gpsNeedsSave(void);
+
 /* Monotonic counter incremented whenever catalog or user QTH settings change */
 uint32_t sat_store_revision(void);
 

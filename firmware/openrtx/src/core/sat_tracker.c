@@ -6,6 +6,7 @@
  * Live satellite pass scheduler and thread-safe Doppler RF controller.
  */
 #include "core/sat_tracker.h"
+#include "interfaces/platform.h"
 #include <math.h>
 #include <pthread.h>
 #include <string.h>
@@ -17,7 +18,18 @@ static sat_entry_t activeEntry;
 static sat_sgp4_t listSgp4;
 static sat_pass_t listPass;
 static sat_sgp4_t startSgp4;
+static sat_track_snap_t work;       /* UI thread only: too big for its stack */
 static double lastTickJd = 0.0;
+static double nextSearchJd = 0.0;   /* No pass found: do not search again before */
+static bool   armSent = false;
+
+#define SEC_TO_JD(s)        ((double)(s) / 86400.0)
+#define SAT_SEARCH_RETRY_S  600
+#define SAT_CLOCK_JUMP_S    60
+
+/* SO-50 stays on for 10 minutes after hearing 2 seconds of this tone (AMSAT) */
+#define SAT_ARM_NORAD       27607u
+#define SAT_ARM_CTCSS_X10   744u
 
 void sat_tracker_init(void)
 {
@@ -45,6 +57,43 @@ void sat_tracker_syncGpsNow(const gps_t *gps)
 {
     if (gpsIsValid(gps))
         sat_store_updateGpsCache(gps->latitude, gps->longitude, gps->altitude);
+}
+
+sat_obs_src_t sat_tracker_obsSource(const gps_t *gps)
+{
+    sat_qth_t qth;
+    sat_store_getQth(&qth);
+    if (qth.locMode != 0u)
+        return SAT_OBS_MANUAL;
+    if (gpsIsValid(gps))
+        return SAT_OBS_GPS;
+    return qth.hasLastGps ? SAT_OBS_LAST_GPS : SAT_OBS_MANUAL;
+}
+
+double sat_tracker_clockToJd(const datetime_t *rtc)
+{
+    return sat_datetime_to_jd(rtc) + SEC_TO_JD(gps_getClockDelta());
+}
+
+bool sat_tracker_isTimeValid(const datetime_t *rtc)
+{
+    return sat_tracker_clockToJd(rtc) >= 2460310.5; /* 2024-01-01 */
+}
+
+static int16_t tleAgeDays(const sat_entry_t *e, double nowJd)
+{
+    double age = nowJd - sat_epoch_to_jd(e->keps.epochYear, e->keps.epochDay);
+    if (age < 0.0)
+        age = 0.0;
+    return (age > 9999.0) ? 9999 : (int16_t)age;
+}
+
+int16_t sat_tracker_tleAge(size_t satIdx, const datetime_t *rtc)
+{
+    const sat_entry_t *e = sat_store_get(satIdx);
+    if (e == NULL || !sat_tracker_isTimeValid(rtc))
+        return -1;
+    return tleAgeDays(e, sat_tracker_clockToJd(rtc));
 }
 
 void sat_tracker_resolveObs(const gps_t *gps, sat_obs_t *obsOut, bool *usingGpsOut)
@@ -165,6 +214,19 @@ static void fillListItem(const sat_entry_t *e, uint8_t satIdx, double nowJd,
     }
 }
 
+void sat_tracker_refreshLook(double nowJd, const gps_t *gps, sat_list_item_t *item)
+{
+    const sat_entry_t *e = (item != NULL) ? sat_store_get(item->satIdx) : NULL;
+    if (e == NULL || !sat_sgp4_init(&listSgp4, &e->keps))
+        return;
+
+    sat_obs_t obs;
+    sat_look_t cur;
+    sat_tracker_resolveObs(gps, &obs, NULL);
+    if (sat_sgp4_look(&listSgp4, nowJd, &obs, &cur))
+        item->curElDeg = (int8_t)floor(cur.elDeg + 0.5);
+}
+
 void sat_tracker_refreshPassItem(const datetime_t *utcNow, const gps_t *gps,
                                  sat_list_item_t *item)
 {
@@ -179,7 +241,7 @@ void sat_tracker_refreshPassItem(const datetime_t *utcNow, const gps_t *gps,
     sat_tracker_resolveObs(gps, &obs, NULL);
     sat_qth_t qth;
     sat_store_getQth(&qth);
-    double nowJd = sat_datetime_to_jd(utcNow);
+    double nowJd = sat_tracker_clockToJd(utcNow);
     fillListItem(e, item->satIdx, nowJd, &obs, (double)qth.minElDeg, item);
 }
 
@@ -196,7 +258,7 @@ size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
     sat_qth_t qth;
     sat_store_getQth(&qth);
     double minEl = (double)qth.minElDeg;
-    double nowJd = sat_datetime_to_jd(utcNow);
+    double nowJd = sat_tracker_clockToJd(utcNow);
 
     size_t nSats = sat_store_count();
     size_t count = 0u;
@@ -232,47 +294,71 @@ size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
     return count;
 }
 
-static void updateActiveLocked(double nowJd, const gps_t *gps, bool recomputePass)
+/* Only the UI thread starts, stops and updates the tracking, so it reads activeSgp4
+ * and activeEntry without the lock: a pass search may take long and the radio
+ * thread, which reads the snapshot, cannot wait for it. */
+static void updateActive(double nowJd, const gps_t *gps, sat_track_snap_t *s)
 {
     sat_obs_t obs;
-    bool usingGps = false;
-    sat_tracker_resolveObs(gps, &obs, &usingGps);
-    snap.usingGps = usingGps;
+    sat_obs_t live;
+    sat_tracker_resolveObs(gps, &obs, NULL);
+    s->obsSrc = sat_tracker_obsSource(gps);
 
-    sat_look_t lk;
-    if (sat_sgp4_look(&activeSgp4, nowJd, &obs, &lk)) {
-        snap.look = lk;
-        int64_t rx = (int64_t)sat_doppler_rx(activeEntry.dlHz, lk.rangeRateMs)
-                   + (int64_t)snap.ritHz;
-        snap.rxHz = (rx > 0) ? (uint32_t)rx : activeEntry.dlHz;
-        if ((activeEntry.flags & SAT_FLAG_RX_ONLY) || (activeEntry.ulHz == 0u))
-            snap.txHz = 0u;
-        else
-            snap.txHz = sat_doppler_tx(activeEntry.ulHz, lk.rangeRateMs);
-    } else {
-        /* Fallback to nominal frequencies + manual knob RIT if RTC/TLE not synced */
-        snap.look.valid = false;
-        int64_t rx = (int64_t)activeEntry.dlHz + (int64_t)snap.ritHz;
-        snap.rxHz = (rx > 0) ? (uint32_t)rx : activeEntry.dlHz;
-        snap.txHz = ((activeEntry.flags & SAT_FLAG_RX_ONLY) || (activeEntry.ulHz == 0u))
-                  ? 0u : activeEntry.ulHz;
+    /* The pass list keeps a fixed position to avoid computing it again at each GPS
+     * update. Azimuth, elevation and Doppler are cheap: use the exact one. */
+    live = obs;
+    if (s->obsSrc == SAT_OBS_GPS) {
+        live.latDeg = (double)gps->latitude / 1000000.0;
+        live.lonDeg = (double)gps->longitude / 1000000.0;
+        live.altKm  = (double)gps->altitude / 1000.0;
     }
 
-    if (recomputePass || !snap.pass.found || (nowJd > snap.pass.losJd)) {
+    s->look.valid = false;
+    s->rxHz = activeEntry.dlHz;
+    s->txHz = ((activeEntry.flags & SAT_FLAG_RX_ONLY) != 0u) ? 0u : activeEntry.ulHz;
+
+    /* Without a valid time or orbit: nominal frequencies + manual RIT */
+    sat_look_t lk;
+    if (sat_sgp4_look(&activeSgp4, nowJd, &live, &lk)) {
+        s->look = lk;
+        s->rxHz = sat_doppler_rx(activeEntry.dlHz, lk.rangeRateMs);
+        if (s->txHz != 0u)
+            s->txHz = sat_doppler_tx(activeEntry.ulHz, lk.rangeRateMs);
+    }
+    s->rxHz = (uint32_t)((int64_t)s->rxHz + s->ritHz);
+
+    /* The clock was set back: the pass found before may not be the next one */
+    bool search = (lastTickJd != 0.0) && (nowJd < (lastTickJd - SEC_TO_JD(SAT_CLOCK_JUMP_S)));
+    if (!s->pass.found)
+        search = search || (nowJd >= nextSearchJd);
+    else if (nowJd > s->pass.losJd)
+        search = true;
+
+    if (search) {
+        static sat_pass_t next;
         sat_qth_t qth;
         sat_store_getQth(&qth);
-        sat_predict_next_pass(&activeSgp4, &obs, nowJd, (double)qth.minElDeg, 48.0, &snap.pass);
+        sat_predict_next_pass(&activeSgp4, &obs, nowJd, (double)qth.minElDeg, 48.0, &next);
+        s->pass = next;
+        nextSearchJd = nowJd + SEC_TO_JD(SAT_SEARCH_RETRY_S);
     }
 
-    if (snap.pass.found) {
-        snap.pass.inProgress = (snap.pass.aosJd <= nowJd && snap.pass.losJd >= nowJd);
-        snap.secToAos = (int32_t)floor((snap.pass.aosJd - nowJd) * 86400.0 + 0.5);
-        snap.secToLos = (int32_t)floor((snap.pass.losJd - nowJd) * 86400.0 + 0.5);
-    } else {
-        snap.secToAos = 0;
-        snap.secToLos = 0;
+    s->secToAos = 0;
+    s->secToLos = 0;
+    if (s->pass.found) {
+        s->pass.inProgress = (s->pass.aosJd <= nowJd && s->pass.losJd >= nowJd);
+        s->secToAos = (int32_t)floor((s->pass.aosJd - nowJd) * 86400.0 + 0.5);
+        s->secToLos = (int32_t)floor((s->pass.losJd - nowJd) * 86400.0 + 0.5);
     }
+    s->tleAgeDays = (nowJd >= 2460310.5) ? tleAgeDays(&activeEntry, nowJd) : -1;
     lastTickJd = nowJd;
+}
+
+static void publish(const sat_track_snap_t *s)
+{
+    pthread_mutex_lock(&trkMtx);
+    snap = *s;
+    pthread_mutex_unlock(&trkMtx);
 }
 
 bool sat_tracker_startWithPass(size_t satIdx, const sat_pass_t *cachedPass,
@@ -283,29 +369,30 @@ bool sat_tracker_startWithPass(size_t satIdx, const sat_pass_t *cachedPass,
     if (e == NULL)
         return false;
 
-    double nowJd = sat_datetime_to_jd(utcNow);
+    double nowJd = sat_tracker_clockToJd(utcNow);
 
-    pthread_mutex_lock(&trkMtx);
-    if (!sat_sgp4_init(&startSgp4, &e->keps)) {
-        pthread_mutex_unlock(&trkMtx);
+    if (!sat_sgp4_init(&startSgp4, &e->keps))
         return false;
-    }
-    activeEntry = *e;
-    activeSgp4  = startSgp4;
-    memset(&snap, 0, sizeof(snap));
-    snap.active     = true;
-    snap.satIdx     = (uint8_t)satIdx;
-    strncpy(snap.name, e->name, SAT_NAME_LEN - 1u);
-    snap.flags      = e->flags;
-    snap.txCtcssX10 = e->txCtcssX10;
-    snap.ritHz      = 0;
 
-    bool haveCached = (cachedPass != NULL) && cachedPass->found && (nowJd <= cachedPass->losJd);
-    if (haveCached)
-        snap.pass = *cachedPass;
+    activeEntry  = *e;
+    activeSgp4   = startSgp4;
+    lastTickJd   = 0.0;
+    nextSearchJd = 0.0;
+    armSent      = false;
 
-    updateActiveLocked(nowJd, gps, !haveCached);
-    pthread_mutex_unlock(&trkMtx);
+    memset(&work, 0, sizeof(work));
+    work.active     = true;
+    work.satIdx     = (uint8_t)satIdx;
+    strncpy(work.name, e->name, SAT_NAME_LEN - 1u);
+    work.flags      = e->flags;
+    work.txCtcssX10 = e->txCtcssX10;
+    work.canArm     = (e->noradId == SAT_ARM_NORAD);
+
+    if ((cachedPass != NULL) && cachedPass->found && (nowJd <= cachedPass->losJd))
+        work.pass = *cachedPass;
+
+    updateActive(nowJd, gps, &work);
+    publish(&work);
     return true;
 }
 
@@ -329,18 +416,49 @@ bool sat_tracker_isActive(void)
     return a;
 }
 
-void sat_tracker_tick(const datetime_t *utcNow, const gps_t *gps)
+bool sat_tracker_isPassNear(int32_t leadSec)
 {
     pthread_mutex_lock(&trkMtx);
-    if (!snap.active) {
-        pthread_mutex_unlock(&trkMtx);
-        return;
-    }
-    double nowJd = sat_datetime_to_jd(utcNow);
-    /* Update at most once per ~0.5 s */
-    if (lastTickJd == 0.0 || (nowJd - lastTickJd) >= (0.45 / 86400.0) || nowJd < lastTickJd)
-        updateActiveLocked(nowJd, gps, false);
+    bool near = snap.active && snap.pass.found
+             && (snap.secToAos <= leadSec) && (snap.secToLos >= 0);
     pthread_mutex_unlock(&trkMtx);
+    return near;
+}
+
+bool sat_tracker_toggleArm(void)
+{
+    pthread_mutex_lock(&trkMtx);
+    bool ok = snap.active && snap.canArm;
+    if (ok) {
+        snap.arming = !snap.arming;
+        snap.txCtcssX10 = snap.arming ? SAT_ARM_CTCSS_X10 : activeEntry.txCtcssX10;
+        armSent = false;
+    }
+    pthread_mutex_unlock(&trkMtx);
+    return ok;
+}
+
+void sat_tracker_tick(const datetime_t *utcNow, const gps_t *gps)
+{
+    sat_tracker_getSnapshot(&work);
+    if (!work.active)
+        return;
+
+    /* Back to the normal tone after one transmission with the arming one */
+    if (work.arming) {
+        if (platform_getPttStatus())
+            armSent = true;
+        else if (armSent)
+            sat_tracker_toggleArm();
+        sat_tracker_getSnapshot(&work);
+    }
+
+    /* Update at most once per ~0.5 s */
+    double nowJd = sat_tracker_clockToJd(utcNow);
+    if (lastTickJd != 0.0 && nowJd >= lastTickJd && (nowJd - lastTickJd) < SEC_TO_JD(0.45))
+        return;
+    updateActive(nowJd, gps, &work);
+    publish(&work);
 }
 
 void sat_tracker_nudgeRit(int32_t deltaHz)
@@ -351,9 +469,8 @@ void sat_tracker_nudgeRit(int32_t deltaHz)
         if (next >  15000) next =  15000;
         if (next < -15000) next = -15000;
         snap.ritHz = next;
-        int64_t rx = (int64_t)sat_doppler_rx(activeEntry.dlHz, snap.look.rangeRateMs)
-                   + (int64_t)snap.ritHz;
-        snap.rxHz = (rx > 0) ? (uint32_t)rx : activeEntry.dlHz;
+        snap.rxHz = (uint32_t)((int64_t)sat_doppler_rx(activeEntry.dlHz, snap.look.rangeRateMs)
+                               + snap.ritHz);
     }
     pthread_mutex_unlock(&trkMtx);
 }

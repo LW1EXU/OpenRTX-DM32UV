@@ -103,6 +103,7 @@ extern size_t ui_sat_getListCount(void);
 extern bool ui_sat_getListEntry(size_t idx, uint8_t *satIdxOut);
 extern bool ui_sat_getListPass(size_t idx, uint8_t *satIdxOut, const sat_pass_t **passOut);
 extern void ui_sat_cycleSetting(uint8_t item);
+extern bool ui_sat_isResetArmed(void);
 extern void _ui_drawSettingsAccessibility(ui_state_t* ui_state);
 extern void _ui_drawMenuSettings(ui_state_t* ui_state);
 extern void _ui_drawMenuBackupRestore(ui_state_t* ui_state);
@@ -319,6 +320,7 @@ const char *info_items[] =
 
 const char *authors[] =
 {
+    "Santiago LW1EXU", // Author of this fork, first
     "Niccolo' IU2KIN",
     "Silvano IU2KWO",
     "Federico IU2NUO",
@@ -411,6 +413,7 @@ static ui_state_t ui_state;
 static bool macro_menu = false;
 static bool layout_ready = false;
 static bool redraw_needed = true;
+static uint8_t about_parent = SETTINGS_SYSTEM; // Two menus lead to that screen
 
 static bool standby = false;
 static long long last_event_tick = 0;
@@ -1922,9 +1925,10 @@ void ui_updateFSM(bool *sync_rtx)
     pthread_mutex_unlock(&evQueue_mtx);
 
     // There is some event to process, we need an UI redraw.
-    // UI redraw request is cancelled if we're in standby mode.
+    // UI redraw request is cancelled if we're in standby mode, unless the screen
+    // is only dimmed: it can still be read and it must not show old data.
     redraw_needed = true;
-    if(standby) redraw_needed = false;
+    if(standby && (state.settings.display_dim == 0)) redraw_needed = false;
 
     // Check if battery has enough charge to operate.
     // Check is skipped if there is an ongoing transmission, since the voltage
@@ -2593,6 +2597,9 @@ void ui_updateFSM(bool *sync_rtx)
                         }
                     }
                 } else if (msg.keys & KEY_ESC) {
+                    // Remember the place for the next time without GPS fix
+                    if (sat_store_gpsNeedsSave())
+                        sat_store_save();
                     _ui_menuBack(MENU_TOP);
                 }
                 break;
@@ -2604,6 +2611,10 @@ void ui_updateFSM(bool *sync_rtx)
                     sat_tracker_nudgeRit(500);
                 } else if (msg.keys & KNOB_LEFT || msg.keys & KEY_LEFT) {
                     sat_tracker_nudgeRit(-500);
+                } else if (msg.keys & KEY_STAR) {
+                    // SO-50: arming tone for the next transmission
+                    if (sat_tracker_toggleArm())
+                        vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
                 } else if (msg.keys & KEY_0) {
                     sat_tracker_resetRit();
                     vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
@@ -2635,7 +2646,9 @@ void ui_updateFSM(bool *sync_rtx)
                     _ui_menuDown(4u);
                 else if (msg.keys & KEY_ENTER || msg.keys & KEY_RIGHT) {
                     ui_sat_cycleSetting(ui_state.menu_selected);
-                    satCfgDirty = true;
+                    // The catalog is erased with a second press
+                    if (!ui_sat_isResetArmed())
+                        satCfgDirty = true;
                     vp_beep(BEEP_KEY_GENERIC, SHORT_BEEP);
                 } else if (msg.keys & KEY_STAR) {
                     sat_store_save();
@@ -2741,6 +2754,7 @@ void ui_updateFSM(bool *sync_rtx)
                             _ui_menuEnter(SETTINGS_RESET2DEFAULTS);
                             break;
                         case SY_ABOUT:
+                            about_parent = SETTINGS_SYSTEM;
                             _ui_menuEnter(MENU_ABOUT);
                             break;
                     }
@@ -2785,6 +2799,11 @@ void ui_updateFSM(bool *sync_rtx)
                     _ui_menuUp(info_num);
                 else if(msg.keys & KEY_DOWN || msg.keys & KNOB_RIGHT)
                     _ui_menuDown(info_num);
+                else if(msg.keys & KEY_ENTER)
+                {
+                    about_parent = MENU_INFO;
+                    _ui_menuEnter(MENU_ABOUT);
+                }
                 else if(msg.keys & KEY_ESC)
                     _ui_menuBack(MENU_TOP);
                 break;
@@ -2798,7 +2817,7 @@ void ui_updateFSM(bool *sync_rtx)
                 else if(msg.keys & KEY_DOWN || msg.keys & KNOB_RIGHT)
                     ui_state.menu_selected += 1;
                 else if(msg.keys & KEY_ESC)
-                    _ui_menuBack(SETTINGS_SYSTEM);
+                    _ui_menuBack(about_parent);
                 break;
 #ifdef CONFIG_RTC
             // Time&Date settings screen
@@ -2832,6 +2851,7 @@ void ui_updateFSM(bool *sync_rtx)
                     datetime_t utc_time = localTimeToUtc(ui_state.new_timedate,
                                                          state.settings.utc_timezone);
                     platform_setTime(utc_time);
+                    gps_clearClockDelta();
                     state.time = utc_time;
                     vp_announceSettingsTimeDate();
                     state.ui_screen = SETTINGS_TIMEDATE;
@@ -4047,6 +4067,14 @@ void ui_updateFSM(bool *sync_rtx)
         }
 
         if (txOngoing || rtx_rxSquelchOpen() || (state.volume != last_state.volume))
+        {
+            _ui_exitStandby(now);
+            return;
+        }
+
+        // Who points an antenna does not press keys: keep the screen on, or turn
+        // it on, from one minute before a satellite rises until it sets.
+        if ((state.ui_screen == MENU_SAT_TRACK) && sat_tracker_isPassNear(60))
         {
             _ui_exitStandby(now);
             return;

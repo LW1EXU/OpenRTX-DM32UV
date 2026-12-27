@@ -4,6 +4,7 @@ Las versiones son `vMAYOR.MENOR.PARCHE`, con `-alpha.N` si son de prueba. Se num
 
 ## Pasos
 
+0. Renovar los datos orbitales de fábrica: `python3 tools/satelites-keps.py --actualizar-firmware`.
 1. Pasar los [tres niveles de prueba](compilar.md#los-tres-niveles-de-prueba) y probar ese mismo binario en el radio.
 2. Crear `releases/vX.Y.Z/` con:
    - `openrtx-dm32uv-vX.Y.Z.bin`: el binario exacto que se probó. Recompilar da otra huella.

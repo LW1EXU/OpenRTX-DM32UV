@@ -71,3 +71,41 @@ uint8_t battery_getCharge(uint16_t vbat)
 
     #endif
 }
+
+#define GAUGE_RECOVERY_MS   8000   // Discarded after a transmission
+#define GAUGE_SETTLE_MS     5000   // Fast filter after power on
+
+void battery_updateGauge(battery_gauge_t *g, uint16_t vbat, bool tx, long long now)
+{
+    if(!g->ready)
+    {
+        g->avg       = (uint32_t) vbat << 8;
+        g->charge    = battery_getCharge(vbat);
+        g->startTick = now;
+        g->ready     = true;
+        return;
+    }
+
+    if(tx)
+    {
+        g->loaded   = true;
+        g->loadTick = now;
+        return;
+    }
+
+    if(g->loaded)
+    {
+        if((now - g->loadTick) < GAUGE_RECOVERY_MS)
+            return;
+        g->loaded = false;
+    }
+
+    // Time constant: 1 s after power on, then about 25 s
+    int32_t weight = ((now - g->startTick) < GAUGE_SETTLE_MS) ? 10 : 256;
+    int32_t diff  = (int32_t) ((uint32_t) vbat << 8) - (int32_t) g->avg;
+    g->avg = (uint32_t) ((int32_t) g->avg + diff / weight);
+
+    uint8_t charge = battery_getCharge(battery_gaugeVoltage(g));
+    if((charge < g->charge) || (charge >= (g->charge + 2)))
+        g->charge = charge;
+}
