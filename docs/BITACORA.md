@@ -243,3 +243,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** firmware/openrtx/src/protocols/DSTAR/, tests/dstar/
 - **Verificación:** Banco PASA: PESQ 3,00 (v0.4.5 1,88; OpenDMR 2,97) con las reglas medidas. 13/13 pruebas unitarias. C-SKY compila (369 760 B). QEMU 4/4 con los tiempos ampliados; con los normales fallaron arranque, teclas y ajustes por la PC lenta. SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar y comparar con el IC-705 al transmitir y al recibir
+
+## PASO #030 | 2026-12-27 07:40:41 +0000 | v0.4.6 | CAMPO — v0.4.6 estable: D-Star con las reglas del chip DVSI, probada en el radio
+
+- **Contexto:** `repo:claude/project-thread-79d4x5@df3e159 (9 modificados)` | Binario: `369760 B (sha256:3e4b671fb22b)`
+- **Detalle:** Mismo binario de prueba instalado el 2026-12-27 (91 sectores verificados, 28 s). LW1EXU: funciona perfecto; pidió publicarla como estable. No detalló transmisión y recepción por separado.
+- **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
+- **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
+- **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles

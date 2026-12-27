@@ -16,7 +16,7 @@ incluye DMR.
 
 ## Qué funciona
 
-Versión recomendada: **v0.4.5**. Está en uso en el radio de LW1EXU.
+Versión recomendada: **v0.4.6**. Está en uso en el radio de LW1EXU.
 
 - **FM:** 12,5 y 25 kHz, CTCSS, tono de 1750 Hz y DTMF.
 - **M17:** transmisión y recepción, con reflectores.
@@ -45,10 +45,10 @@ python3 -m pip install pyserial
 python3 tools/respaldar.py /dev/ttyUSB0
 
 # 2. Control previo, sin tocar el radio
-bash tools/instalar-dm32uv.sh --revisar releases/v0.4.5/openrtx-dm32uv-v0.4.5.bin
+bash tools/instalar-dm32uv.sh --revisar releases/v0.4.6/openrtx-dm32uv-v0.4.6.bin
 
 # 3. Instalación (menos de un minuto)
-bash tools/instalar-dm32uv.sh releases/v0.4.5/openrtx-dm32uv-v0.4.5.bin
+bash tools/instalar-dm32uv.sh releases/v0.4.6/openrtx-dm32uv-v0.4.6.bin
 ```
 
 En Windows, los pasos 1 y 3 son:
