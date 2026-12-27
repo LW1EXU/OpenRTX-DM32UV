@@ -331,3 +331,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** hrc7000_dm32.h, hrc7000_dm32.cpp, radio_DM32UV.cpp, OpMode_M17.cpp, rtx.cpp
 - **Verificación:** Catch2 15/15 OK; C-SKY OK (371864 B, sha256 f6c0af57aecc); QEMU 4/4 PASA (pad_conflict=0); --revisar OK. SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso explícito de LW1EXU, cargar build_dm32uv/openrtx_dm32uv.bin y probar M17 TX contra el hotspot WPSD a 50 mW.
+
+## PASO #035 | 2026-12-27 18:07:51 -0300 | v0.4.7-dev | TEST — M17 TX al hotspot: revisión de lo hecho y de la hipótesis de la desviación
+
+- **Contexto:** `repo:m17-limpio@42d7bd3 (1 modificados)` | Binario: `371864 B (sha256:f6c0af57aecc)`
+- **Detalle:** Corrige los pasos #033 y #034. (1) Con streamType_t en cero y sleepFor cargados (0c156c96), LW1EXU: recibe, pero no transmite; son arreglos válidos, no la causa. (2) La búsqueda por versiones no sirve en directo: se hizo contra un TYT que LW1EXU después vio que no recibía en ningún modo. Al hotspot no entró en ninguna versión con resultado informado (v0.3.0, v0.4.6, prueba-conjunta, m17-limpio); de la v0.3.2 no hubo resultado. (3) Simulación en la PC de la forma de onda del firmware contra un receptor de umbral fijo como el ADF7021 de los hotspots: con 3,9 kHz los sync salen exactos y hay cerca de 6 % de bits mal, o sea que se vería algo en el registro; por debajo de unos 2,2 kHz no sale ningún sync exacto y no se ve nada. El silencio se parece más a poca desviación que a exceso, y en ese caso bajar a 1200 empeora. Que 0xF0A20 duplique a 0xF0A25 nunca se midió, y el paso #033 del PR 9 ya mostró que RF_MOD_BIAS no escala en proporción. Falta saber si en M17 sale portadora.
+- **Archivos:** docs/BITACORA.md
+- **Verificación:** Solo PC: simulación propia con la tabla m17_rrc_pulse del firmware. El binario f6c0af57 del paso #034 no se cargó
+- **Siguiente paso:** LW1EXU confirma si hay portadora en M17 y quién transmitió el registro de WPSD de las 8:41; después, una versión de medición con varios niveles
