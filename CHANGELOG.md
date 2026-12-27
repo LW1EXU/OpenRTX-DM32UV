@@ -5,6 +5,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **D-Star, pitido al terminar cada señal recibida**, con las reglas del `Standby Beep` de los Icom: normal para las
+  llamadas generales, agudo o alarma si la señal viene a tu indicativo, como la respuesta de un hotspot. Se elige en
+  `Settings → D-STAR → Stby Beep`. Falta probarlo en el radio.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

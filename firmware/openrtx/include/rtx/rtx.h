@@ -73,6 +73,7 @@ typedef struct
     uint8_t  dtmfTone;                 /**< 0=off, 1..16=DTMF digit    */
     bool     aprsEn;                   /**< APRS over FM active        */
     bool     dstarAgc;                 /**< D-Star MBE TX AGC + RX PLC */
+    uint8_t  dstarStandby;             /**< D-Star standby beep mode   */
     uint8_t  spkGain;                  /**< Digital DAC gain (0..100%) */
     uint8_t  totIdx;                   /**< TOT index 0..5 (Off..300s) */
     bool     bclEn;                    /**< Busy Channel Lockout       */

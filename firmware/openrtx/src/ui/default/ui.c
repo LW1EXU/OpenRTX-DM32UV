@@ -229,7 +229,8 @@ const char * settings_dstar_items[] =
     "Suffix",
     "TX Msg",
     "MBE Opt",
-    "Reflector"
+    "Reflector",
+    "Stby Beep"
 };
 #endif
 
@@ -3422,6 +3423,12 @@ void ui_updateFSM(bool *sync_rtx)
                             *sync_rtx = true;
                             break;
                         }
+                        if (ui_state.menu_selected == DSTAR_STBYBEEP)
+                        {
+                            state.settings.dstar_standby = (uint8_t)((state.settings.dstar_standby + 1u) % 4u);
+                            *sync_rtx = true;
+                            break;
+                        }
                         ui_state.edit_mode = true;
                         if(ui_state.menu_selected == DSTAR_TXMSG)
                         {
@@ -3439,6 +3446,12 @@ void ui_updateFSM(bool *sync_rtx)
                     else if((msg.keys & (KEY_LEFT | KEY_RIGHT)) && (ui_state.menu_selected == DSTAR_AGC))
                     {
                         state.settings.dstar_agc = !state.settings.dstar_agc;
+                        *sync_rtx = true;
+                    }
+                    else if((msg.keys & (KEY_LEFT | KEY_RIGHT)) && (ui_state.menu_selected == DSTAR_STBYBEEP))
+                    {
+                        uint8_t step = (msg.keys & KEY_RIGHT) ? 1u : 3u;
+                        state.settings.dstar_standby = (uint8_t)((state.settings.dstar_standby + step) % 4u);
                         *sync_rtx = true;
                     }
                     else if(msg.keys & KEY_UP || msg.keys & KNOB_LEFT)

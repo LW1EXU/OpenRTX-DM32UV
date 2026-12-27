@@ -49,6 +49,18 @@ Mantené **SK1** alrededor de un segundo: el menú queda fijo. Apretá **SK1** d
 **D-Star.** Cargá `RPT1` y `RPT2` en `Settings → D-STAR` si salís por una repetidora. Los reflectores se manejan con `#`,
 igual que en M17.
 
+`Settings → D-STAR → Stby Beep` elige el pitido que suena cuando termina una señal recibida, como en los Icom. No depende
+de `Key Beep`. Con un hotspot o una repetidora que contesta con tu indicativo, el pitido agudo después de soltar el PTT
+confirma que tu señal llegó. En directo nadie contesta y no suena nada. No distingue un hotspot de una repetidora, ni
+confirma que la señal haya llegado al reflector.
+
+| Valor | Señal dirigida a tu indicativo | Cualquier otra señal |
+|---|---|---|
+| `Alarm` (de fábrica) | Alarma. Pitido agudo si empezó a menos de 5 segundos de la última señal o transmisión | Pitido normal |
+| `High` | Pitido agudo | Pitido normal |
+| `On` | Pitido normal | Pitido normal |
+| `Off` | Nada | Nada |
+
 **APRS.** Funciona sobre FM. Las estaciones recibidas están en `Menu → APRS`. Las balizas salen a mano (`*` en el menú de
 macros), por tiempo (`Interval`) o según el movimiento (`SmartBcn`).
 
