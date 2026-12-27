@@ -52,6 +52,16 @@ igual que en M17.
 **APRS.** Funciona sobre FM. Las estaciones recibidas están en `Menu → APRS`. Las balizas salen a mano (`*` en el menú de
 macros), por tiempo (`Interval`) o según el movimiento (`SmartBcn`).
 
+Con `SmartBcn` activado y posición de GPS, `Interval` no se usa. El radio manda una baliza:
+
+- **En movimiento:** cada 45 s a 80 km/h o más, cada 90 s a 40 km/h y cada 3 min a 20 km/h o menos.
+- **Al doblar:** a los 3 s, si pasaron 15 s desde la anterior. A pie hace falta un giro de más de 75°; a 40 km/h, de 19°.
+- **Al arrancar o acelerar:** si ya pasó el tiempo que corresponde a la velocidad nueva.
+- **Al detenerse:** una sola, después de un minuto quieto. Un semáforo corto no la dispara.
+- **Quieto:** cada 15 min.
+
+Si `SmartBcn` dice `No GPS`, falta activar el GPS o todavía no tiene posición. Mientras tanto se usa `Interval`.
+
 **Satélites.** Ver la [sección siguiente](#satélites).
 
 **Banda aérea.** Sintonizá entre 108 y 136 MHz: pasa a AM sola. Se puede cambiar en `Settings → Radio → AM Airband`. Es
