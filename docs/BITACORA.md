@@ -267,3 +267,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** dstar_fec.c, dm32uv_dsp_test.cpp
 - **Verificación:** Con el FEC de MMDVMHost: la grabación del banco pasa de 1,12 % a 0,00 % de BER. 2444/2444 cuadros de un chip DVSI (en_GB.ambe) recodificados iguales. 13/13 pruebas unitarias, C-SKY compila. QEMU 4/4. SIN PROBAR en el radio.
 - **Siguiente paso:** Instalar con permiso de LW1EXU y mirar el BER en el hotspot
+
+## PASO #033 | 2026-12-27 08:46:33 +0000 | v0.4.6+ | CAMPO — D-Star TX: barrido de nivel y de frecuencia con el hotspot
+
+- **Contexto:** `repo:claude/project-thread-9w1dzp@fd9fd24 (0 modificados)` | Binario: `369800 B (sha256:85b4e1417f5c)`
+- **Detalle:** LW1EXU, 438.8500, RSSI -47 dBm. BER en MMDVMHost por nivel de muestra (100 = el del firmware): 115 % 0,5; 100 % 0,8; 85 % 1,4; 70 % 3,2. Los seis niveles con el RF_MOD_BIAS de fábrica (62, 55, 50, 45, 35 y 10 %) no se recibieron: ese ajuste no equivale a subir la muestra en la misma proporción; causa sin determinar. Corriendo la frecuencia 300 Hz: +300 Hz 3,0 %; -300 Hz 1,5 %; en la normal, 0,5 y 0,6 % antes del barrido. Conclusión: bajar el nivel empeora, así que la hipótesis de exceso de nivel queda descartada en este rango. El 115 % no se distingue del 100 % en BER (0,5 contra 0,5 a 0,8, una sola pasada); en el mensaje tuvo 3 letras mal de 140 contra 7 de 120. No se cambia el nivel: no se midió la desviación real y subir puede pasarse del ancho de canal. Queda sin resolver alguna letra cambiada en el mensaje, que no lleva corrección de errores.
+- **Archivos:** tests/dstar/barrido-desviacion.patch (solo medición, no va en la versión)
+- **Verificación:** Con la paridad corregida (paso 032) el BER del radio bajó de 1,7 a 2,1 % a 0,5 a 0,6 %. Versión de medición: QEMU 4/4. El firmware de este PR no cambió.
+- **Siguiente paso:** Si se retoma: medir la desviación con un instrumento antes de subir el nivel; repetir 100, 115 y 130 % varias veces con el parche
