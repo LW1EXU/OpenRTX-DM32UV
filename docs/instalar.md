@@ -62,7 +62,7 @@ pendrive.**
 ## 3. Revisar sin tocar el radio
 
 ```bash
-bash tools/instalar-dm32uv.sh --revisar releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin
+bash tools/instalar-dm32uv.sh --revisar releases/v0.4.5/openrtx-dm32uv-v0.4.5.bin
 ```
 
 En Windows: `powershell -ExecutionPolicy Bypass -File tools\instalar-dm32uv.ps1 -Revisar`.
@@ -74,7 +74,7 @@ Tiene que terminar con "Controles bien".
 **Linux**
 
 ```bash
-bash tools/instalar-dm32uv.sh releases/v0.4.4/openrtx-dm32uv-v0.4.4.bin
+bash tools/instalar-dm32uv.sh releases/v0.4.5/openrtx-dm32uv-v0.4.5.bin
 ```
 
 **Windows** (instala la última versión de `releases\` y busca el cable solo)
