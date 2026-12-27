@@ -12,9 +12,12 @@ pasa() { echo "  PASA  $*"; }
 falla() { echo "  FALLA $*"; FALLAS=$((FALLAS + 1)); }
 
 # Corre el firmware: correr <segundos> <carpeta>; el entorno DM32_* se hereda.
+# La pantalla se guarda cuando pasa DM32_GRAMQUIET ms sin escrituras. El firmware
+# la redibuja cada 100 ms, así que el silencio tiene que ser bastante más corto:
+# con 100 ms justos, que saliera una captura dependía del azar.
 correr() {
     mkdir -p "$(dirname "$2")"
-    DM32_GRAMSEQ=1 DM32_GRAMQUIET="${DM32_GRAMQUIET:-100}" \
+    DM32_GRAMSEQ=1 DM32_GRAMQUIET="${DM32_GRAMQUIET:-50}" \
         bash "$PROYECTO/tools/probar-qemu.sh" "$1" "$2" > "$2.txt" 2>&1
 }
 

@@ -27,12 +27,14 @@
 
 | Subsistemas / Función | Estado actual | Notas técnicas / Campo |
 |---|---|---|
+| Menús en español, menú rápido y pantalla principal | **Sin publicar (falta campo)** | Primera parte de `v0.5.0`. 384 728 B, heap libre 71 608 B. Letras con acento en `UbuntuLatin1.h` (`tools/generar-glifos-latinos.py`), UTF-8 en `graphics.c`. `CONFIG_NO_CODEPLUG` esconde bancos, canales y contactos hasta que existan. Teclas `6` (escáner) y `#` (editar teclas) reservadas. |
 | Arranque, LCD 240×320 RGB565, teclado, perilla, EEPROM | **OK (`v0.4.0`)** | `pad_conflict=0`, cola UI con mutex + fusión `EVENT_STATUS` + drenado 8 eventos/vuelta. |
 | Estabilidad RTOS, `rxSleeping` y apagado con perilla | **OK (`v0.4.0`)** | `wakeFdIfSleeping()`, `dstarOk`/`lsfOk` limpios al cambiar de modo, apagado *lock-free*. |
 | FM RX / TX, Squelch, CTCSS/DCS, Monitor, DTMF, Dual Watch | **OK (`v0.4.0`)** | 9 niveles calibrados (`50 mW..10 W`), `radio_dm32uv_retuneFast()` sin cortes para Doppler. |
 | TOT + BCL + Key/Roger/Alert Beep | **OK (QEMU / v0.3.1)** | TOT (`Off..300 s`, default `180 s`), BCL en FM/M17/D-Star, beeps FIFO 16 muestras. |
 | D-Star RX / TX (*clean-room* GPLv3) | **OK (`v0.4.6`)** | RF verificado 0.0% BER (ID-51a + WPSD, 1431/1431 RX limpias, `maxUs = 4.0 ms`). En `v0.4.4`: calibración 0 dB `logAmp`, voicing MBE armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC RMS. **`v0.4.5`:** codificador nuevo (PESQ 2,98 contra 2,16 en la PC), 369 792 B, stack del worker 12 288 B, máximo medido 8 ms por cuadro de 20 ms. **`v0.4.6`:** reglas del chip DVSI al codificar y decodificar (PESQ 3,00 al transmitir, 2,54 al recibir). |
-| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Flasheado (`v0.4.3`)** | Enclavamiento GPS anti-jitter + refresco automático de GPS/pases cada **25 min** (y manual con `*`), apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. |
+| Satélites (SGP4 + Doppler + Radar polar + USB TLE/RTC) | **Revisado para `v0.5.0` (falta campo)** | Enclavamiento GPS anti-jitter + refresco automático de GPS/pases cada **25 min** (y manual con `*`), apertura/ESC 0 ms, `sgp4_sin_el_fast` (~10×), SGP4 calibrado al mm vs Vallado `#00005`. Coincide con la librería `sgp4` a 0,0002° y 2 m en los 9 satélites, sin pases perdidos. Reloj corregido con el GPS (`gps_getClockDelta()`), catálogo con migración, legible por versiones anteriores, `sat_tracker_tick()` fuera de `state_mutex`. |
+| Batería | **Corregido (falta campo)** | `battery_updateGauge()`: descarta muestras al transmitir y 8 s después, histéresis de 2 %. |
 | M17 TX / RX (`SoftDemod8k` + `SoftViterbi` + FIFO 16) | **TX OK / RX mejorado** | Helpers FFT MIT aislados en `codec2_fixed/` sin dependencia de D-Star; banco M17 reservado para futuro. |
 | APRS TX (FD6818 Tone1 DDS nivel 32) | **OK en campo (`v0.3.1`)** | 1200 baud exactos, `TX Delay` `0..1000 ms`, SmartBeaconing, ruta `ARISS` en modo satélite. |
 | APRS RX (Bell 202 I/Q en FM) | **Listo (falta campo)** | Ruta `FD6818_MODE_DMR` → `HR_C7000 RF_ADC` → discriminador plano 8 kHz + DAC interno. |

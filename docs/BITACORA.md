@@ -251,3 +251,19 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 08:13:25 +0000 | v0.5.0-dev | CODE — Menús en español, menú rápido y pantalla principal
+
+- **Contexto:** `repo:claude/project-thread-9rc9cx@f55004d (21 modificados)` | Binario: `379352 B (sha256:1ff0922d729b)`
+- **Detalle:** Primera parte de la v0.5.0, con las pantallas del boceto que aprobó LW1EXU. Letras con acento generadas de la Ubuntu original y texto UTF-8. Ajustes agrupados por tema: las 14 opciones de Radio conservan su enum y se reparten en tres pantallas con _ui_getRadioItem(). Menú rápido con foco: la perilla ajusta lo último tocado. La pantalla principal muestra la última estación escuchada (en RAM). No cambia settings_t.
+- **Archivos:** firmware/openrtx/src/ui/default/, graphics.c, ui_default.h, SpanishStrings.h, UbuntuLatin1.h, reflectors.c, tests/qemu/
+- **Verificación:** Catch2 13/13. C-SKY 379352 B. QEMU 4/4: ajustes falló corriendo las cuatro a la vez y pasó sola. Capturas revisadas, con recepción D-Star y M17 simulada. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y revisar en el radio. Después: canales y zonas, escáner y escuchados
+
+## PASO #032 | 2026-12-27 08:38:41 +0000 | v0.5.0-dev | CODE — Satélites revisados, batería estable al transmitir, iconos de teclas y créditos
+
+- **Contexto:** `repo:claude/project-thread-9rc9cx@d03ee27 (35 modificados)` | Binario: `384728 B (sha256:2d66e1b3c8e4)`
+- **Detalle:** SGP4 comparado con la librería sgp4 en los 9 satélites: el cálculo estaba bien. Error principal: reloj (30 s = 29° en la ISS); ahora se corrige con el GPS. Seguimiento quieto: el apagado de pantalla cortaba el dibujo. RX quedaba en la frecuencia del VFO tras reconfigurar. ISS APRS a 437.825 (ARISS). Datos orbitales de CelesTrak del 26 y 27/12. Batería: battery_updateGauge(). Iconos de las teclas en lugar de colores (LW1EXU: menú a la izquierda). Créditos: Santiago Vahnovan LW1EXU.
+- **Archivos:** sat_sgp4.c, sat_store.c, sat_tracker.c, ui_sat.c, gps.c, datetime.c, battery.c, state.c, threads.c, rtx.cpp, rtc_hd2.c, ui.c, ui_menu.c, tools/satelites-keps.py, tests/unit/satellites.cpp, tests/unit/battery_gauge.cpp
+- **Verificación:** Catch2 15/15. C-SKY 384728 B, heap 71608 B. QEMU 4/4, con DM32_GRAMQUIET a 50 ms: con 100, igual al período de dibujo, la captura dependía del azar. SIN PROBAR en el radio.
+- **Siguiente paso:** Instalar y revisar en el radio con tests/hardware/checklist.md. Después: canales y zonas, escáner y escuchados

@@ -14,7 +14,7 @@ static const char *const dstarPrefixNames[DSTAR_PFX_COUNT] = {
 };
 
 static const char *const actionNames[REFL_ACT_COUNT] = {
-    "Link", "Unlink", "Info", "Echo", "CQ/ALL"
+    "Enlazar", "Soltar", "Info", "Eco", "CQ/ALL"
 };
 
 static const reflPreset_t dstarPresets[] = {
@@ -70,7 +70,7 @@ const char *refl_getDstarPrefixName(dstarPrefix_t prefix)
 const char *refl_getActionName(reflAction_t action)
 {
     if ((unsigned)action >= REFL_ACT_COUNT)
-        return "Link";
+        return actionNames[REFL_ACT_LINK];
     return actionNames[action];
 }
 

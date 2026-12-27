@@ -5,6 +5,52 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Menús en español**, con acentos y ñ, y al pie de cada pantalla los iconos de las teclas con lo que hacen.
+- **Pantalla principal nueva:** última estación escuchada, tiempo recibiendo o transmitiendo, y barra de señal con la
+  marca del silenciador. Al recibir en D-Star y M17 se ve el indicativo en grande, el mensaje y por dónde llega.
+- **Menú rápido nuevo (SK1)**, con la forma del teclado. La perilla ajusta potencia, tono, brillo o silenciador.
+- Ayuda corta de cada opción en `Radio`, `Transmisión` y `Audio`.
+- **Satélites nuevos:** AO-123, SO-131 y RS95S. Se ve de cuántos días son los datos orbitales y de dónde sale la
+  ubicación.
+- **SO-50:** `*` prepara el tono de 74,4 Hz que lo activa. Después de una transmisión vuelve solo a 67 Hz.
+- Créditos: Santiago Vahnovan (LW1EXU), creador de este fork. Están en `Información`, con la tecla de menú.
+- `tools/satelites-keps.py` acepta los números de catálogo de 6 cifras de los satélites nuevos, y
+  `--actualizar-firmware` renueva los datos que trae el firmware.
+
+### Cambiado
+
+- **Teclas del menú rápido:** el modo pasa de `5` a `1`, la potencia de `6` a `2`, el tono a `3`, la doble escucha a `5`,
+  la baliza de `*` a `8`, el brillo a `*` y el silenciador a `0`.
+- Los ajustes se agrupan en Radio, Transmisión, Audio, Pantalla, Modos, GPS y hora, Teclas y Sistema.
+- Al volver de una pantalla, el menú queda en la opción donde estaba.
+- **ISS por APRS:** pasa a 437,825 MHz, la frecuencia que informa ARISS. Se retira IO-117, que un radio FM no decodifica.
+- Datos orbitales del 26 y 27 de diciembre de 2026. Al actualizar el firmware, los que cargaste por cable se conservan
+  si son más nuevos.
+- De fábrica, el GPS pone en hora el radio.
+- `Barra volumen` en `No` ahora la oculta.
+- Bancos, canales y contactos no aparecen hasta que funcionen: en este radio estaban vacíos.
+
+### Corregido
+
+- **La batería ya no baja al transmitir y sube al soltar:** no se mide con el transmisor prendido ni en los 8 segundos
+  siguientes.
+- **Satélites, el punto quieto en la pantalla:** al pasar el tiempo de apagado de pantalla, el seguimiento dejaba de
+  dibujarse. Ahora la pantalla queda prendida desde un minuto antes del pase hasta que termina.
+- **Satélites, precisión:** el reloj del radio se compara todo el tiempo con el GPS. Antes se ponía en hora una sola
+  vez, o nunca si la opción estaba apagada, y 30 segundos de error corren a la ISS hasta 29°.
+- **Satélites, frecuencia:** al abrir un satélite o cambiar la potencia, el receptor podía quedar en la frecuencia del
+  VFO hasta que el Doppler se moviera 250 Hz.
+- Satélites: la posición exacta del GPS se usa para apuntar, la elevación se actualiza en la lista, la elevación máxima
+  se calcula al segundo y el dibujo del pase coincide con el recorrido.
+- Satélites: los localizadores de Rosario, Córdoba, Mendoza, Santiago, San Pablo, Nueva York y Madrid estaban corridos.
+  Rosario, más de 200 km.
+- Satélites: volver a los datos de fábrica pide confirmación, porque borra los cargados por cable.
+- La fecha local daba mes 0 en las primeras horas UTC del 1 de enero.
+- El reloj podía adelantarse una hora o un día por un instante, al leerlo justo en el cambio.
+- Siguiendo un satélite, la frecuencia de transmisión se pone roja al transmitir.
+
 ## [0.4.6] - 2026-12-27
 
 Versión estable, probada en el radio de LW1EXU en D-Star.

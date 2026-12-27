@@ -37,12 +37,22 @@ typedef struct {
     sat_pass_t pass;       /* Cached full pass + sky arc for instant MENU_SAT_TRACK open */
 } sat_list_item_t;
 
+/* Where the observer position comes from */
+typedef enum {
+    SAT_OBS_GPS = 0,    /* GPS with a fix */
+    SAT_OBS_LAST_GPS,   /* Last position given by the GPS */
+    SAT_OBS_MANUAL      /* Locator set by the user */
+} sat_obs_src_t;
+
 typedef struct {
     bool       active;
     uint8_t    satIdx;
     char       name[SAT_NAME_LEN];
     uint8_t    flags;
-    bool       usingGps;
+    sat_obs_src_t obsSrc;
+    int16_t    tleAgeDays;  /* Age of the orbital data, -1 if the time is not set */
+    bool       canArm;      /* The repeater needs an arming tone (SO-50) */
+    bool       arming;      /* txCtcssX10 is the arming tone, for one transmission */
     sat_look_t look;
     sat_pass_t pass;
     int32_t    secToAos;
@@ -82,6 +92,26 @@ bool sat_tracker_startWithPass(size_t satIdx, const sat_pass_t *cachedPass,
 void sat_tracker_stop(void);
 bool sat_tracker_isActive(void);
 
+/* Recompute only the current elevation of a list item */
+void sat_tracker_refreshLook(double nowJd, const gps_t *gps, sat_list_item_t *item);
+
+/* Julian Date of a time read from the internal clock, corrected with the GPS time
+ * when the clock is known to be wrong */
+double sat_tracker_clockToJd(const datetime_t *rtc);
+
+/* True if the clock (or the GPS) has a real date */
+bool sat_tracker_isTimeValid(const datetime_t *rtc);
+
+/* Age in days of the orbital data of a satellite, -1 if the time is not valid */
+int16_t sat_tracker_tleAge(size_t satIdx, const datetime_t *rtc);
+
+/* True while tracking, from leadSec seconds before the satellite rises until it sets */
+bool sat_tracker_isPassNear(int32_t leadSec);
+
+/* Switch the arming tone of the tracked satellite on or off. It goes off by itself
+ * after one transmission. Returns false if the satellite does not have one. */
+bool sat_tracker_toggleArm(void);
+
 /* Periodic 1 Hz update (called from ui_thread when tracking is active) */
 void sat_tracker_tick(const datetime_t *utcNow, const gps_t *gps);
 
@@ -95,6 +125,9 @@ void sat_tracker_getRfTarget(sat_rf_target_t *out);
 
 /* Resolve active observer coordinates (latched GPS -> last GPS -> manual QTH) */
 void sat_tracker_resolveObs(const gps_t *gps, sat_obs_t *obsOut, bool *usingGpsOut);
+
+/* Source of the position given by sat_tracker_resolveObs() */
+sat_obs_src_t sat_tracker_obsSource(const gps_t *gps);
 
 /* Force immediate latch of current GPS fix (called on manual '*' refresh) */
 void sat_tracker_syncGpsNow(const gps_t *gps);

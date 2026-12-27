@@ -174,6 +174,9 @@ struct channel;
 void rtx_configureDualWatch(bool enable, const struct channel *vfoA,
                             const struct channel *vfoB, uint8_t activeVfo);
 
+/** Returns true while the transmitter is on, APRS beacons included. */
+bool rtx_isTransmitting();
+
 /** Returns which physical VFO (0 = A, 1 = B) Dual Watch is currently tuned to. */
 uint8_t rtx_getDualWatchRxVfo();
 

@@ -104,16 +104,18 @@ void realignTimeInfo(datetime_t *time)
         }
     }
 
-    if((time->month < 0) || (time->month > 12))
+    // Months go from 1 to 12: work on 0 - 11 and shift the result back
+    if((time->month < 1) || (time->month > 12))
     {
-        res = div (time->month, 12);
+        res = div (time->month - 1, 12);
         time->year += res.quot;
 
-        if((time->month = res.rem) < 0)
+        if(res.rem < 0)
         {
-            time->month += 12;
-            time->year  -= 1;
+            res.rem    += 12;
+            time->year -= 1;
         }
+        time->month = res.rem + 1;
     }
 
     if(daysInYear(time->year) == 366)
@@ -124,7 +126,7 @@ void realignTimeInfo(datetime_t *time)
         while(time->date <= 0)
         {
             time->month -= 1;
-            if(time->month == -1)
+            if(time->month < 1)
             {
                 time->year -= 1;
                 time->month = 12;
@@ -177,4 +179,18 @@ void daysToCivil(int32_t days, int32_t *year, uint32_t *month, uint32_t *day)
     *day = doy - (153u * mp + 2u) / 5u + 1u;
     *month = mp + (mp < 10u ? 3u : -9u);
     *year = yr + (*month <= 2);
+}
+
+int32_t datetime_diffSeconds(const datetime_t *to, const datetime_t *from)
+{
+    int64_t days = civilToDays(2000 + to->year, to->month, to->date)
+                 - civilToDays(2000 + from->year, from->month, from->date);
+    int64_t diff = days * 86400
+                 + ((int32_t) to->hour   - from->hour)   * 3600
+                 + ((int32_t) to->minute - from->minute) * 60
+                 + ((int32_t) to->second - from->second);
+    if(diff > INT32_MAX) return INT32_MAX;
+    if(diff < INT32_MIN) return INT32_MIN;
+
+    return (int32_t) diff;
 }

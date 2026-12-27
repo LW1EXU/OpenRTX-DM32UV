@@ -114,6 +114,10 @@ static inline int gps_getSentence(const struct gpsDevice *dev, char *buf, const 
     return dev->getSentence(dev->priv, buf, bufSize);
 }
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /**
  * This function perfoms the task of reading data from the GPS module,
  * if available, enabled and ready, decode NMEA sentences and update
@@ -121,5 +125,22 @@ static inline int gps_getSentence(const struct gpsDevice *dev, char *buf, const 
  */
 void gps_task(const struct gpsDevice *dev);
 
+/**
+ * Difference between the GPS time and the internal clock, measured while the
+ * GPS has a valid time and kept afterwards.
+ *
+ * @return seconds to add to the internal clock to get the GPS time, zero if they
+ * agree or if the GPS never had a valid time.
+ */
+int32_t gps_getClockDelta();
+
+/**
+ * Forget the difference above. To be called when the internal clock is set.
+ */
+void gps_clearClockDelta();
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* GPS_H */

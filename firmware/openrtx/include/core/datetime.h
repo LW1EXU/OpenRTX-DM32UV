@@ -58,6 +58,15 @@ datetime_t localTimeToUtc(const datetime_t local_time, const int8_t timezone);
 void realignTimeInfo(datetime_t *time);
 
 /**
+ * Seconds from one date and time to another.
+ *
+ * @param to: end time.
+ * @param from: start time.
+ * @return to - from, in seconds. The years go from 2000 to 2099.
+ */
+int32_t datetime_diffSeconds(const datetime_t *to, const datetime_t *from);
+
+/**
  * Convert a civil (proleptic Gregorian) date to a serial day count relative to
  * the Unix epoch (1970-01-01 = day 0).  Branch-free Howard Hinnant algorithm,
  * valid for years well outside the datetime_t range.

@@ -12,13 +12,16 @@
 
 #define SAT_STORE_MAGIC   0x53415431u /* "SAT1" */
 #define SAT_STORE_VERSION 2u
+/* Revision of the built-in frequencies. It goes in a field that older firmware reads
+ * and ignores: the saved catalog keeps working if the user goes back to one. */
+#define SAT_STORE_PROFILES 1u
 
 typedef struct {
     uint32_t  magic;
     uint16_t  version;
     uint16_t  count;
     uint16_t  crc;
-    uint16_t  reserved;
+    uint16_t  profiles;
     sat_qth_t qth;
     sat_entry_t sats[SAT_MAX_COUNT];
 } sat_blob_t;
@@ -26,9 +29,14 @@ typedef struct {
 static sat_blob_t storeBlob;
 static bool storeInited = false;
 static uint32_t storeRev = 1u;
+static int32_t savedGpsLat = 0;      /* GPS position held by the flash */
+static int32_t savedGpsLon = 0;
 
-/* Built-in active amateur satellites with real CelesTrak TLEs (epoch 2026.358).
- * Users update TLEs over USB anytime with tools/satelites-keps.py --celestrak. */
+/* Built-in amateur satellites that a handheld can use, with orbital data from
+ * CelesTrak and frequencies from AMSAT and ARISS. This table is written by
+ * tools/satelites-keps.py --actualizar-firmware: do not edit it by hand. */
+#define DEFAULT_TLE_YEAR 2026u
+#define DEFAULT_TLE_DAY  360u
 static const sat_entry_t defaultSats[] = {
     {
         .name = "ISS FM",
@@ -38,17 +46,17 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 670u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.73547471, 51.6325, 76.9731, 0.0006649, 163.5751, 196.5455, 15.49982212, 0.00012131 }
+        .keps = { 2026u, 360.66968306, 51.6322, 67.3895, 0.0006566, 170.3643, 189.7473, 15.50007816, 0.00010664 }
     },
     {
         .name = "ISS APRS",
         .noradId = 25544u,
-        .dlHz = 145825000u,
-        .ulHz = 145825000u,
+        .dlHz = 437825000u,
+        .ulHz = 437825000u,
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_APRS,
         .reserved = 0u,
-        .keps = { 2026u, 358.73547471, 51.6325, 76.9731, 0.0006649, 163.5751, 196.5455, 15.49982212, 0.00012131 }
+        .keps = { 2026u, 360.66968306, 51.6322, 67.3895, 0.0006566, 170.3643, 189.7473, 15.50007816, 0.00010664 }
     },
     {
         .name = "SO-50",
@@ -58,7 +66,17 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 670u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.15666951, 64.5522, 261.0680, 0.0064480, 227.0481, 132.5208, 14.83411264, 0.000045218 }
+        .keps = { 2026u, 361.12296149, 64.5519, 251.8856, 0.0064219, 226.4736, 133.1024, 14.83413778, 4.8902e-05 }
+    },
+    {
+        .name = "AO-123",
+        .noradId = 61781u,
+        .dlHz = 435400000u,
+        .ulHz = 145850000u,
+        .txCtcssX10 = 670u,
+        .flags = SAT_FLAG_ENABLED,
+        .reserved = 0u,
+        .keps = { 2026u, 361.13569302, 97.2702, 228.0681, 0.0012490, 342.3867, 17.6944, 15.38398876, 0.00013599 }
     },
     {
         .name = "AO-91",
@@ -68,17 +86,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 670u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.55334583, 97.4416, 221.8821, 0.0144410, 30.2209, 330.7253, 15.15291371, 0.00017335 }
-    },
-    {
-        .name = "IO-117",
-        .noradId = 53109u,
-        .dlHz = 435310000u,
-        .ulHz = 435310000u,
-        .txCtcssX10 = 0u,
-        .flags = SAT_FLAG_ENABLED | SAT_FLAG_RX_ONLY,
-        .reserved = 0u,
-        .keps = { 2026u, 358.06061203, 70.1205, 232.1913, 0.0008610, 250.1929, 109.7803, 6.42583758, 0.0 }
+        .keps = { 2026u, 360.86454907, 97.4410, 224.1469, 0.0144150, 22.2610, 338.4794, 15.15311610, 0.00016707 }
     },
     {
         .name = "PO-101",
@@ -88,7 +96,27 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 1413u,
         .flags = SAT_FLAG_ENABLED,
         .reserved = 0u,
-        .keps = { 2026u, 358.92441902, 98.1233, 203.5569, 0.0010212, 261.1329, 98.8738, 15.01090285, 0.00011117 }
+        .keps = { 2026u, 360.99085347, 98.1234, 205.7182, 0.0010103, 253.2457, 106.7657, 15.01099345, 0.00016215484 }
+    },
+    {
+        .name = "SO-131",
+        .noradId = 101101u,
+        .dlHz = 436888000u,
+        .ulHz = 145925000u,
+        .txCtcssX10 = 0u,
+        .flags = SAT_FLAG_ENABLED,
+        .reserved = 0u,
+        .keps = { 2026u, 360.78236648, 97.4321, 68.9458, 0.0000017, 86.4009, 273.7228, 15.20072452, 0.00031767383 }
+    },
+    {
+        .name = "RS95S",
+        .noradId = 67291u,
+        .dlHz = 436950000u,
+        .ulHz = 145920000u,
+        .txCtcssX10 = 670u,
+        .flags = SAT_FLAG_ENABLED,
+        .reserved = 0u,
+        .keps = { 2026u, 360.86528974, 97.3747, 74.5023, 0.0008469, 39.0159, 321.1691, 15.30996518, 0.00023560093 }
     },
     {
         .name = "SONATE-2",
@@ -98,7 +126,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_APRS,
         .reserved = 0u,
-        .keps = { 2026u, 358.42278226, 97.5588, 163.3959, 0.0003779, 214.4474, 145.6549, 15.80665507, 0.00039163 }
+        .keps = { 2026u, 360.44835141, 97.5605, 165.6202, 0.0003733, 208.8816, 151.2245, 15.81037913, 0.00037624004 }
     },
     {
         .name = "RS-44 BCN",
@@ -108,7 +136,7 @@ static const sat_entry_t defaultSats[] = {
         .txCtcssX10 = 0u,
         .flags = SAT_FLAG_ENABLED | SAT_FLAG_RX_ONLY,
         .reserved = 0u,
-        .keps = { 2026u, 358.60811296, 82.5200, 213.1667, 0.0218342, 59.2690, 302.9719, 12.79751050, 0.00010262 }
+        .keps = { 2026u, 360.87530118, 82.5198, 211.6605, 0.0218291, 53.9880, 308.1239, 12.79751110, 1.8537628e-05 }
     },
 };
 
@@ -128,8 +156,8 @@ static void initDefaultQth(sat_qth_t *q)
     q->manLonMicroDeg = -58381592;
     q->manAltM        = 25;
     q->hasLastGps     = false;
-    q->tleYear        = 2026u;
-    q->tleDay         = 358u;
+    q->tleYear        = DEFAULT_TLE_YEAR;
+    q->tleDay         = DEFAULT_TLE_DAY;
 }
 
 void sat_store_loadDefaults(void)
@@ -141,9 +169,54 @@ void sat_store_loadDefaults(void)
     storeBlob.magic   = SAT_STORE_MAGIC;
     storeBlob.version = SAT_STORE_VERSION;
     storeBlob.count   = (uint16_t)n;
-    storeBlob.qth.tleYear = 2026u;
-    storeBlob.qth.tleDay  = 358u;
+    storeBlob.qth.tleYear = DEFAULT_TLE_YEAR;
+    storeBlob.qth.tleDay  = DEFAULT_TLE_DAY;
     storeRev++;
+}
+
+/* Satellites that no longer have anything an FM radio can use */
+static bool isRetired(uint32_t noradId)
+{
+    return noradId == 53109u; /* IO-117: GMSK digipeater, not heard any more */
+}
+
+/* Bring a saved catalog up to date with the built-in one: orbital data only if newer
+ * than what the user loaded. With profiles, frequencies and new satellites too. */
+static void mergeBuiltins(bool profiles)
+{
+    if (profiles) {
+        size_t n = 0u;
+        for (size_t i = 0u; i < storeBlob.count; ++i) {
+            if (!isRetired(storeBlob.sats[i].noradId))
+                storeBlob.sats[n++] = storeBlob.sats[i];
+        }
+        memset(&storeBlob.sats[n], 0, (SAT_MAX_COUNT - n) * sizeof(sat_entry_t));
+        storeBlob.count = (uint16_t)n;
+    }
+
+    for (size_t d = 0u; d < sizeof(defaultSats) / sizeof(defaultSats[0]); ++d) {
+        const sat_entry_t *def = &defaultSats[d];
+        double defJd = sat_epoch_to_jd(def->keps.epochYear, def->keps.epochDay);
+        bool present = false;
+        for (size_t i = 0u; i < storeBlob.count; ++i) {
+            sat_entry_t *e = &storeBlob.sats[i];
+            if (e->noradId != def->noradId)
+                continue;
+            if (defJd > sat_epoch_to_jd(e->keps.epochYear, e->keps.epochDay))
+                e->keps = def->keps;
+            if (((e->flags ^ def->flags) & SAT_FLAG_APRS) != 0u)
+                continue;
+            present = true;
+            if (profiles) {
+                e->dlHz       = def->dlHz;
+                e->ulHz       = def->ulHz;
+                e->txCtcssX10 = def->txCtcssX10;
+                e->flags      = def->flags;
+            }
+        }
+        if (!present && profiles && storeBlob.count < SAT_MAX_COUNT)
+            storeBlob.sats[storeBlob.count++] = *def;
+    }
 }
 
 void sat_store_init(void)
@@ -159,7 +232,8 @@ void sat_store_init(void)
                && (storeBlob.crc == computeBlobCrc(&storeBlob));
 
     if (readOk && storeBlob.version == SAT_STORE_VERSION) {
-        /* Up-to-date catalog in flash */
+        /* Up-to-date catalog in flash: a new firmware may have newer orbits */
+        mergeBuiltins(storeBlob.profiles < SAT_STORE_PROFILES);
     } else if (readOk && storeBlob.version == 1u) {
         /* Migrate user's saved QTH/MinEl from v0.4.0 while replacing placeholder TLEs */
         sat_qth_t savedQth = storeBlob.qth;
@@ -171,6 +245,8 @@ void sat_store_init(void)
         initDefaultQth(&storeBlob.qth);
         sat_store_loadDefaults();
     }
+    savedGpsLat = storeBlob.qth.gpsLatMicroDeg;
+    savedGpsLon = storeBlob.qth.gpsLonMicroDeg;
     storeInited = true;
 }
 
@@ -180,8 +256,22 @@ bool sat_store_save(void)
         sat_store_init();
     storeBlob.magic   = SAT_STORE_MAGIC;
     storeBlob.version = SAT_STORE_VERSION;
+    storeBlob.profiles = SAT_STORE_PROFILES;
     storeBlob.crc     = computeBlobCrc(&storeBlob);
-    return nvm_satWrite(0u, &storeBlob, sizeof(storeBlob));
+    if (!nvm_satWrite(0u, &storeBlob, sizeof(storeBlob)))
+        return false;
+    savedGpsLat = storeBlob.qth.gpsLatMicroDeg;
+    savedGpsLon = storeBlob.qth.gpsLonMicroDeg;
+    return true;
+}
+
+bool sat_store_gpsNeedsSave(void)
+{
+    if (!storeInited || !storeBlob.qth.hasLastGps)
+        return false;
+    int64_t dLat = (int64_t)storeBlob.qth.gpsLatMicroDeg - savedGpsLat;
+    int64_t dLon = (int64_t)storeBlob.qth.gpsLonMicroDeg - savedGpsLon;
+    return (dLat > 100000) || (dLat < -100000) || (dLon > 100000) || (dLon < -100000);
 }
 
 size_t sat_store_count(void)
@@ -227,7 +317,15 @@ bool sat_store_add(const sat_entry_t *entry)
 {
     if (!storeInited)
         sat_store_init();
-    if (entry == NULL || storeBlob.count >= SAT_MAX_COUNT)
+    if (entry == NULL)
+        return false;
+    /* Sent again because the answer was lost: do not add it twice */
+    for (size_t i = 0u; i < storeBlob.count; ++i) {
+        if (storeBlob.sats[i].noradId == entry->noradId
+            && strncmp(storeBlob.sats[i].name, entry->name, SAT_NAME_LEN) == 0)
+            return sat_store_set(i, entry);
+    }
+    if (storeBlob.count >= SAT_MAX_COUNT)
         return false;
     return sat_store_set(storeBlob.count, entry);
 }

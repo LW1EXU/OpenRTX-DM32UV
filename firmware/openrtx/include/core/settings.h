@@ -110,7 +110,7 @@ static const settings_t default_settings =
     false,                        // Check M17 CAN on RX
     "",                           // Empty M17 destination
     false,                        // Display battery icon
-    false,                        // Update RTC with GPS
+    true,                         // Update RTC with GPS
     "OpenRTX",                    // Default M17 meta text
     "CQCQCQ",                     // Default D-Star URCALL
     "",                           // Default D-Star RPT1 (direct)

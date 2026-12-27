@@ -94,7 +94,7 @@ memoria de datos y nunca escribe sobre la calibración de fábrica. Más detalle
 
 ## Créditos y licencias
 
-Mantenido por LW1EXU. Se apoya en el trabajo de [OpenRTX](https://github.com/OpenRTX/OpenRTX), el port al Ailunce HD2,
+Este fork es una creación de **Santiago Vahnovan (LW1EXU)**, que lo mantiene. Se apoya en el trabajo de [OpenRTX](https://github.com/OpenRTX/OpenRTX), el port al Ailunce HD2,
 [Miosix](https://github.com/fedetft/miosix-kernel) (con el
 [port al HR_C7000 de fenfir](https://github.com/fenfir/miosix-kernel)),
 [RadioFoundry](https://github.com/awkaplan/RadioFoundry), Codec 2, mbelib, y

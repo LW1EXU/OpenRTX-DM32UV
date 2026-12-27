@@ -40,6 +40,7 @@
 #include "fonts/adafruit/UbuntuRegular16pt7b.h"
 #include "fonts/adafruit/UbuntuRegular18pt7b.h"
 #include "fonts/adafruit/UbuntuRegular24pt7b.h"
+#include "fonts/adafruit/UbuntuLatin1.h"
 
 #include "fonts/symbols/Symbols5pt7b.h"
 #include "fonts/symbols/Symbols6pt7b.h"
@@ -81,6 +82,31 @@ static const GFXfont fonts[] = {
     Symbols6pt7b, // 6pt
     Symbols8pt7b  // 8pt
 };
+
+/**
+ * Accented letters live in their own tables, sorted by code point, so that the
+ * ASCII fonts above keep their contiguous 0x20 - 0x7E layout.
+ */
+typedef struct {
+    const uint8_t *bitmap;
+    const GFXglyph *glyph;
+} latinFont_t;
+
+static const latinFont_t latinFonts[FONT_SIZE_NUM] = {
+#if defined FONT_UBUNTU_REGULAR
+    [FONT_SIZE_6PT]  = { UbuntuLatin6ptBitmaps, UbuntuLatin6ptGlyphs },
+    [FONT_SIZE_8PT]  = { UbuntuLatin8ptBitmaps, UbuntuLatin8ptGlyphs },
+    [FONT_SIZE_9PT]  = { UbuntuLatin9ptBitmaps, UbuntuLatin9ptGlyphs },
+    [FONT_SIZE_10PT] = { UbuntuLatin10ptBitmaps, UbuntuLatin10ptGlyphs },
+    [FONT_SIZE_12PT] = { UbuntuLatin12ptBitmaps, UbuntuLatin12ptGlyphs },
+    [FONT_SIZE_16PT] = { UbuntuLatin16ptBitmaps, UbuntuLatin16ptGlyphs },
+    [FONT_SIZE_18PT] = { UbuntuLatin18ptBitmaps, UbuntuLatin18ptGlyphs },
+    [FONT_SIZE_24PT] = { UbuntuLatin24ptBitmaps, UbuntuLatin24ptGlyphs },
+#endif
+};
+
+/* ASCII stand-ins, for the fonts that have no accented letters */
+static const char latinFallback[LATIN_GLYPH_NUM + 1] = "!o?AEINOUUaeinouu";
 
 #ifdef CONFIG_PIX_FMT_RGB565
 
@@ -144,7 +170,7 @@ static PIXEL_T framebuffer[FB_SIZE];
 #else
 static PIXEL_T __attribute__((section(".bss.fb"))) framebuffer[FB_SIZE];
 #endif
-static char text[32];
+static char text[64];
 
 void gfx_init()
 {
@@ -382,21 +408,76 @@ void gfx_drawVLine(int16_t x, uint16_t width, color_t color)
 }
 
 /**
+ * Read one character of a UTF-8 string. Only the two-byte sequences that map
+ * to Latin-1 are decoded: any other byte above 0x7F is returned as is, and it
+ * has no glyph.
+ * @param text: the input text
+ * @param length: the length of the input text, used for boundary checking
+ * @param pos: index of the character, moved to the following one
+ */
+static inline uint8_t next_char(const char *text, size_t length, size_t *pos)
+{
+    uint8_t c = (uint8_t)text[(*pos)++];
+
+    if ((c == 0xC2 || c == 0xC3) && *pos < length) {
+        uint8_t next = (uint8_t)text[*pos];
+        if ((next & 0xC0) == 0x80) {
+            (*pos)++;
+            return (uint8_t)(((c & 0x03) << 6) | (next & 0x3F));
+        }
+    }
+
+    return c;
+}
+
+/**
+ * Look for the glyph of a character
+ * @param size: font size
+ * @param c: Latin-1 character
+ * @param glyph: filled with the glyph metrics
+ * @return glyph bitmap, NULL if the character is not printable
+ */
+static const uint8_t *get_glyph(fontSize_t size, uint8_t c, GFXglyph *glyph)
+{
+    /* The symbol tables follow the text ones, and have their own codes */
+    if (c >= 0x80 && size < FONT_SIZE_NUM) {
+        size_t i = 0;
+        while (i < LATIN_GLYPH_NUM && latinCodepoints[i] != c)
+            i++;
+        if (i == LATIN_GLYPH_NUM)
+            return NULL;
+
+        if (latinFonts[size].glyph != NULL) {
+            *glyph = latinFonts[size].glyph[i];
+            return &latinFonts[size].bitmap[glyph->bitmapOffset];
+        }
+        c = (uint8_t)latinFallback[i];
+    }
+
+    const GFXfont *f = &fonts[size];
+    if (c < f->first || c > f->last)
+        return NULL;
+
+    *glyph = f->glyph[c - f->first];
+    return &f->bitmap[glyph->bitmapOffset];
+}
+
+/**
  * Compute the pixel size of the first text line
- * @param f: font used as the source of glyphs
+ * @param size: font size used as the source of glyphs
  * @param text: the input text
  * @param length: the length of the input text, used for boundary checking
  * @param max_width: right-edge pixel limit for line measurement
  */
-static inline uint16_t get_line_size(GFXfont f, const char *text,
+static inline uint16_t get_line_size(fontSize_t size, const char *text,
                                      uint16_t length, uint16_t max_width)
 {
     uint16_t line_size = 0;
-    for (unsigned i = 0; i < length && text[i] != '\n' && text[i] != '\r';
-         i++) {
-        if (text[i] < f.first || text[i] > f.last)
+    size_t i = 0;
+    while (i < length && text[i] != '\n' && text[i] != '\r') {
+        GFXglyph glyph;
+        if (get_glyph(size, next_char(text, length, &i), &glyph) == NULL)
             continue;
-        GFXglyph glyph = f.glyph[text[i] - f.first];
         if (line_size + glyph.xAdvance <= max_width)
             line_size += glyph.xAdvance;
         else
@@ -437,8 +518,7 @@ uint8_t gfx_getFontHeight(fontSize_t size)
 
 uint16_t gfx_getTextWidth(fontSize_t size, const char *buf)
 {
-    GFXfont f = fonts[size];
-    return get_line_size(f, buf, strlen(buf), CONFIG_SCREEN_WIDTH);
+    return get_line_size(size, buf, strlen(buf), CONFIG_SCREEN_WIDTH);
 }
 
 point_t gfx_printBuffer(point_t start, fontSize_t size, textAlign_t alignment,
@@ -460,8 +540,9 @@ uint16_t gfx_measureText(fontSize_t size, const char *buf, uint16_t start_x,
     uint16_t cur_x = start_x;
     uint16_t cur_y = (uint16_t)f.yAdvance;
 
-    for (unsigned i = 0; i < len; i++) {
-        char c = buf[i];
+    size_t i = 0;
+    while (i < len) {
+        uint8_t c = next_char(buf, len, &i);
 
         if (c == '\n') {
             cur_x = start_x;
@@ -472,9 +553,9 @@ uint16_t gfx_measureText(fontSize_t size, const char *buf, uint16_t start_x,
             continue;
         }
 
-        if (c < f.first || c > f.last)
+        GFXglyph glyph;
+        if (get_glyph(size, c, &glyph) == NULL)
             continue;
-        GFXglyph glyph = f.glyph[c - f.first];
 
         if (cur_x + glyph.xAdvance > max_x) {
             cur_x = start_x;
@@ -496,7 +577,7 @@ point_t gfx_printBufferClipped(point_t start, fontSize_t size,
 
     size_t len = strlen(buf);
 
-    uint16_t line_size = get_line_size(f, buf, (uint16_t)len, max_x);
+    uint16_t line_size = get_line_size(size, buf, (uint16_t)len, max_x);
     uint16_t max_line_size = line_size;
     uint16_t origin_x = start.x;
     uint16_t reset_x = get_reset_x(alignment, line_size, origin_x, max_x);
@@ -504,18 +585,20 @@ point_t gfx_printBufferClipped(point_t start, fontSize_t size,
     int16_t saved_start_y = start.y;
     uint16_t line_h = 0;
 
-    for (unsigned i = 0; i < len; i++) {
+    size_t next = 0;
+    while (next < len) {
         /* Even the topmost pixel of the next glyph falls below clip_bot_y. */
         if ((int16_t)(start.y - (int16_t)f.yAdvance) > clip_bot_y)
             break;
 
-        char c = buf[i];
+        size_t i = next;
+        uint8_t c = next_char(buf, len, &next);
 
         /* Handle control characters before accessing the glyph table. */
         if (c == '\n') {
             if (line_size > max_line_size)
                 max_line_size = line_size;
-            line_size = get_line_size(f, &buf[i + 1], (uint16_t)(len - (i + 1)),
+            line_size = get_line_size(size, &buf[i + 1], (uint16_t)(len - (i + 1)),
                                       max_x);
             if (alignment == TEXT_ALIGN_CENTER
                 || alignment == TEXT_ALIGN_RIGHT) {
@@ -531,12 +614,12 @@ point_t gfx_printBufferClipped(point_t start, fontSize_t size,
             continue;
         }
 
-        if (c < f.first || c > f.last)
+        GFXglyph glyph;
+        const uint8_t *bitmap = get_glyph(size, c, &glyph);
+        if (bitmap == NULL)
             continue;
-        GFXglyph glyph = f.glyph[c - f.first];
-        uint8_t *bitmap = f.bitmap;
 
-        uint16_t bo = glyph.bitmapOffset;
+        uint16_t bo = 0;
         uint8_t w = glyph.width, h = glyph.height;
         int8_t xo = glyph.xOffset, yo = glyph.yOffset;
         uint8_t xx, yy, bits = 0, bit = 0;
@@ -546,7 +629,7 @@ point_t gfx_printBufferClipped(point_t start, fontSize_t size,
         if (start.x + glyph.xAdvance > max_x) {
             if (line_size > max_line_size)
                 max_line_size = line_size;
-            line_size = get_line_size(f, &buf[i], (uint16_t)(len - i), max_x);
+            line_size = get_line_size(size, &buf[i], (uint16_t)(len - i), max_x);
             start.x = reset_x = get_reset_x(alignment, line_size, origin_x,
                                             max_x);
             start.y += f.yAdvance;

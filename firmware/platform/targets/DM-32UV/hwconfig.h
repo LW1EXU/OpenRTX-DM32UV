@@ -43,6 +43,9 @@ extern "C" {
 #define CONFIG_RTX_RF_SQUELCH
 #define CONFIG_MIC_GAIN 2
 
+/* Channels, zones and contacts are not implemented yet: hide their menus */
+#define CONFIG_NO_CODEPLUG
+
 /* On-chip ADC channels (HR_C7000 ADC block). */
 enum AdcChannels {
     ADC_VBAT_CH = 2, /* battery pack, channel C (hardware-dm32.md 3.7) */

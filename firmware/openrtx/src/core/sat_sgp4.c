@@ -70,9 +70,11 @@ void sat_jd_to_datetime(double jd, datetime_t *out)
     if (out == NULL)
         return;
     memset(out, 0, sizeof(*out));
-    double z0 = floor(jd + 0.5);
-    double f  = (jd + 0.5) - z0;
-    long z = (long)z0;
+    /* Round to the second first, so that 23:59:59.9 rolls over to the next day,
+     * month and year */
+    int64_t sec = (int64_t)floor((jd + 0.5) * 86400.0 + 0.5);
+    long z = (long)(sec / 86400);
+    long secDay = (long)(sec % 86400);
     long a = z;
     if (z >= 2299161L) {
         long alpha = (long)floor(((double)z - 1867216.25) / 36524.25);
@@ -87,11 +89,6 @@ void sat_jd_to_datetime(double jd, datetime_t *out)
     long mon = (e < 14L) ? (e - 1L) : (e - 13L);
     long yr  = (mon > 2L) ? (c - 4716L) : (c - 4715L);
 
-    long secDay = (long)floor(f * 86400.0 + 0.5);
-    if (secDay >= 86400L) {
-        secDay = 0L;
-        day += 1L;
-    }
     out->year   = (uint8_t)((yr >= 2000L && yr <= 2099L) ? (yr - 2000L) : 0L);
     out->month  = (int8_t)mon;
     out->date   = (int8_t)day;
@@ -700,6 +697,19 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
             }
         }
 
+        /* ... and to the second: overhead passes move one degree per second */
+        double peak = tcaJd;
+        for (int d = -4; d <= 4; ++d) {
+            double td = peak + (double)d / SEC_PER_DAY;
+            double se = -1.0;
+            if (d == 0 || td < curAos || td > losJd)
+                continue;
+            if (sgp4_sin_el_fast(st, td, &oc, &se) && se > maxSinEl) {
+                maxSinEl = se;
+                tcaJd = td;
+            }
+        }
+
         if (maxSinEl >= minSinEl && losJd > startJd) {
             out->found      = true;
             out->inProgress = (curAos <= startJd && losJd >= startJd);
@@ -708,13 +718,17 @@ bool sat_predict_next_pass(const sat_sgp4_t *st, const sat_obs_t *obs,
             out->losJd      = losJd;
             out->maxElDeg   = asin(fmax(-1.0, fmin(1.0, maxSinEl))) * RAD2DEG;
 
-            /* Sample sky-track arc from AOS to LOS for polar radar display */
+            /* Sample sky-track arc from AOS to LOS for polar radar display. The points
+             * get closer near the highest one, where the azimuth changes faster:
+             * otherwise the live dot would not run on the line. */
             out->arcCount = 0u;
-            double span = losJd - curAos;
-            for (unsigned k = 0; k < SAT_ARC_POINTS; ++k) {
-                double frac = (double)k / (double)(SAT_ARC_POINTS - 1u);
+            const int half = (int)(SAT_ARC_POINTS / 2u);
+            for (int k = -half; k <= half; ++k) {
+                double u = (double)k / (double)half;
+                double t0 = (k < 0) ? (tcaJd - (tcaJd - curAos) * u * u)
+                                    : (tcaJd + (losJd - tcaJd) * u * u);
                 sat_look_t lk;
-                if (sat_sgp4_look(st, curAos + frac * span, obs, &lk)) {
+                if (sat_sgp4_look(st, t0, obs, &lk)) {
                     out->arc[out->arcCount].azDeg = (int16_t)(lk.azDeg + 0.5);
                     int elI = (int)(lk.elDeg + (lk.elDeg >= 0.0 ? 0.5 : -0.5));
                     if (elI < 0) elI = 0;

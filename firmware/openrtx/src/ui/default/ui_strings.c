@@ -11,7 +11,7 @@
 #include "ui/SpanishStrings.h"
 
 const stringsTable_t languages[NUM_LANGUAGES] = {englishStrings,spanishStrings};
-const stringsTable_t* currentLanguage = &languages[0];
+const stringsTable_t* currentLanguage = &languages[1];
 
 int GetEnglishStringTableOffset(const char* text)
 {

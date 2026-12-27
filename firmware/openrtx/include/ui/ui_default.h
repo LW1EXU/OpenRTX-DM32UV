@@ -17,7 +17,7 @@
 #include "core/ui.h"
 
 // Maximum menu entry length
-#define MAX_ENTRY_LEN 21
+#define MAX_ENTRY_LEN 28
 // Frequency digits
 #define FREQ_DIGITS 7
 // Time & Date digits
@@ -62,6 +62,10 @@ enum uiScreen
     MENU_REFLECTOR,
     SETTINGS_ACCESSIBILITY,
     SETTINGS_RESET2DEFAULTS,
+    SETTINGS_TX,
+    SETTINGS_AUDIO,
+    SETTINGS_MODES,
+    SETTINGS_SYSTEM,
     LOW_BAT
 };
 
@@ -75,39 +79,52 @@ enum SetRxTx
 // menu elements even if some elements may be missing (GPS)
 enum menuItems
 {
-    M_BANK = 0,
+#ifndef CONFIG_NO_CODEPLUG
+    M_BANK,
     M_CHANNEL,
     M_CONTACTS,
-#ifdef CONFIG_GPS
-    M_GPS,
 #endif
     M_APRS,
     M_SATELLITES,
+#ifdef CONFIG_GPS
+    M_GPS,
+#endif
     M_SETTINGS,
-    M_INFO,
-    M_ABOUT
+    M_INFO
 };
 
 enum settingsItems
 {
-    S_DISPLAY = 0,
-#ifdef CONFIG_RTC
+    S_RADIO = 0,
+    S_TX,
+    S_AUDIO,
+    S_DISPLAY,
+    S_MODES,
+#if defined(CONFIG_GPS)
+    S_GPS,
+#elif defined(CONFIG_RTC)
     S_TIMEDATE,
 #endif
-#ifdef CONFIG_GPS
-    S_GPS,
-#endif
-    S_RADIO,
-#ifdef CONFIG_M17
-    S_M17,
-#endif
+    S_KEYS,
+    S_SYSTEM
+};
+
+enum settingsModesItems
+{
+    MO_FM = 0,
 #ifdef CONFIG_DSTAR
-    S_DSTAR,
+    MO_DSTAR,
 #endif
-    S_FM,
-    S_APRS,
-    S_ACCESSIBILITY,
-    S_RESET2DEFAULTS,
+#ifdef CONFIG_M17
+    MO_M17,
+#endif
+    MO_APRS
+};
+
+enum settingsSystemItems
+{
+    SY_RESET2DEFAULTS = 0,
+    SY_ABOUT
 };
 
 enum backupRestoreItems
@@ -135,7 +152,8 @@ enum settingsGPSItems
     G_ENABLED = 0,
 #ifdef CONFIG_RTC
     G_SET_TIME,
-    G_TIMEZONE
+    G_TIMEZONE,
+    G_TIMEDATE
 #endif
 };
 #endif
@@ -147,6 +165,10 @@ enum settingsAccessibilityItems
     A_PHONETIC,
 };
 
+/*
+ * These entries are spread over three screens, SETTINGS_RADIO, SETTINGS_TX and
+ * SETTINGS_AUDIO: see _ui_getRadioItem().
+ */
 enum settingsRadioItems
 {
     R_OFFSET = 0,
@@ -267,6 +289,30 @@ typedef struct layout_t
 } layout_t;
 
 /**
+ * Screens that open other screens and that remember their selected entry.
+ */
+enum menuPositions
+{
+    POS_TOP = 0,
+    POS_SETTINGS,
+    POS_MODES,
+    POS_GPS,
+    POS_SYSTEM,
+    POS_NUM
+};
+
+/**
+ * Value of the quick menu changed by the knob and by the arrow keys.
+ */
+enum quickMenuFocus
+{
+    QUICK_SQUELCH = 0,
+    QUICK_POWER,
+    QUICK_TONE,
+    QUICK_BRIGHTNESS
+};
+
+/**
  * This structs contains state variables internal to the
  * UI that need to be kept between executions of the UI
  * This state does not need to be saved on device poweroff
@@ -275,6 +321,9 @@ typedef struct ui_state_t
 {
     // Index of the currently selected menu entry
     uint8_t menu_selected;
+    // Entry to select again when going back to a parent menu
+    uint8_t menu_position[POS_NUM];
+    uint8_t quick_focus;
     // If true we can change a menu entry value with UP/DOWN
     bool edit_mode;
     bool input_locked;
@@ -321,6 +370,8 @@ extern state_t last_state;
 extern bool    macro_latched;
 extern const char *menu_items[];
 extern const char *settings_items[];
+extern const char *settings_modes_items[];
+extern const char *settings_system_items[];
 extern const char *display_items[];
 extern const char *settings_gps_items[];
 extern const char *settings_radio_items[];
@@ -337,6 +388,8 @@ extern const char *info_items[];
 extern const char *authors[];
 extern const uint8_t menu_num;
 extern const uint8_t settings_num;
+extern const uint8_t settings_modes_num;
+extern const uint8_t settings_system_num;
 extern const uint8_t display_num;
 extern const uint8_t settings_gps_num;
 extern const uint8_t settings_radio_num;
@@ -355,5 +408,45 @@ extern const color_t color_black;
 extern const color_t color_grey;
 extern const color_t color_white;
 extern const color_t yellow_fab413;
+
+/**
+ * Get the radio setting shown in a row of SETTINGS_RADIO, SETTINGS_TX or
+ * SETTINGS_AUDIO.
+ *
+ * @param screen: one of the three screens.
+ * @param index: row of the screen.
+ * @return entry of settingsRadioItems, or -1 if the row does not exist.
+ */
+int _ui_getRadioItem(uint8_t screen, uint8_t index);
+
+#if CONFIG_SCREEN_HEIGHT >= 300
+// Secondary text, readable on black
+extern const color_t color_soft;
+// Background of the cards
+extern const color_t color_card;
+
+/**
+ * Draw the battery icon or percentage on the right side of the top bar.
+ */
+void _ui_drawBattery();
+#endif
+
+/**
+ * Draw the title of a menu screen on the top bar.
+ */
+void _ui_drawTitle(const char *title);
+
+/**
+ * Draw what the green and red keys do at the bottom of the screen. Only the
+ * tall screens have room for it, on the others it does nothing.
+ *
+ * @param left: text on the left side.
+ * @param right: text on the right side, can be NULL.
+ */
+// Icons printed on the two keys beside the arrows, to begin a footer hint with
+#define KEY_ICON_MENU "\1"
+#define KEY_ICON_BACK "\2"
+#define KEY_ICON_W    18
+void _ui_drawFooter(const char *left, const char *right);
 
 #endif /* UI_DEFAULT_H */

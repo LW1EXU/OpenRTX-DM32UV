@@ -48,6 +48,8 @@ void *ui_threadFunc(void *arg)
     long long   lastSmartBeaconTick = 0;
     uint16_t    lastSmartHeading = 0;
     bool        haveSmartHeading = false;
+    static datetime_t satTime;
+    static gps_t      satGps;
 
     // Load initial state and update the UI
     ui_saveState();
@@ -84,12 +86,6 @@ void *ui_threadFunc(void *arg)
         // Reflect Dual Watch live RX indicator into state for UI
         state.dw_rx_vfo  = rtx_getDualWatchRxVfo();
         state.dw_holding = rtx_isDualWatchHolding();
-
-        // Update active satellite tracking (Az/El/Doppler at ~1 Hz)
-        if (sat_tracker_isActive())
-        {
-            sat_tracker_tick(&state.time, &state.gps_data);
-        }
 
         // Periodic / SmartBeaconing APRS beacon scheduler
         if (state.settings.aprs_en && state.settings.aprs_smart)
@@ -150,7 +146,14 @@ void *ui_threadFunc(void *arg)
         }
 
         ui_saveState();                     // Save local state copy
+        satTime = state.time;
+        satGps  = state.gps_data;
         pthread_mutex_unlock(&state_mutex); // Unlock r/w access to radio state
+
+        // Update active satellite tracking (Az/El/Doppler at ~1 Hz). Looking for
+        // the next pass may take long, so this runs without the state mutex.
+        if (sat_tracker_isActive())
+            sat_tracker_tick(&satTime, &satGps);
 
         vp_tick();                           // continue playing voice prompts in progress if any.
 
