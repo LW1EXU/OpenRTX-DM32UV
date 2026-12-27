@@ -307,3 +307,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** rtx.cpp, OpMode_FM.cpp, OpMode_M17.cpp, sat_tracker.c/.h, ui.c, ui_sat.c, tests/unit/dm32uv_rtx_test.cpp
 - **Verificación:** 14/14 pruebas unitarias; 5 de los 6 casos nuevos fallan con el código anterior. C-SKY compila (370 592 B). QEMU: teclas y modos pasan con los tiempos normales; arranque y ajustes pasan con los tiempos ampliados 2,5 veces (con los normales fallaron). SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, probar en el radio: PTT en M17 con canal ocupado, PTT fuera de banda en FM y cambio de potencia siguiendo un satélite. Falta revisar el códec M17, el micrófono y las pantallas de ui_main.c y ui_menu.c
+
+## PASO #032 | 2026-12-27 08:12:17 +0000 | v0.4.6+ | CODE — D-Star TX: el BER del 2 % era un bit de paridad que faltaba
+
+- **Contexto:** `repo:claude/project-thread-9w1dzp@c451cf3 (0 modificados)` | Binario: `369800 B (sha256:85b4e1417f5c)`
+- **Detalle:** Registro de MMDVMHost de LW1EXU: el handy da 1,7 y 2,1 % de BER con -47 dBm y el IC-705 0,0 %, pero el texto del handy llega bien las 3 veces. El bit 69 del cuadro (primer bit de c2) es la paridad de c1 con la máscara; el codificador lo dejaba en 0 y MMDVM lo cuenta en 1 de 48 bits. Corregido en dstar_fec_encode. No cambia el audio. Sin explicar: por qué el IC-705 y el reflector no muestran el texto, que el hotspot recibe bien, y las letras cambiadas vistas una vez en el reflector.
+- **Archivos:** dstar_fec.c, dm32uv_dsp_test.cpp
+- **Verificación:** Con el FEC de MMDVMHost: la grabación del banco pasa de 1,12 % a 0,00 % de BER. 2444/2444 cuadros de un chip DVSI (en_GB.ambe) recodificados iguales. 13/13 pruebas unitarias, C-SKY compila. QEMU 4/4. SIN PROBAR en el radio.
+- **Siguiente paso:** Instalar con permiso de LW1EXU y mirar el BER en el hotspot
