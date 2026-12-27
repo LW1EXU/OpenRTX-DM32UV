@@ -730,8 +730,10 @@ extern "C" void radio_enableTx()
         paKey(hz, rtxConfig->txPower);
     } else if (currentMode == OPMODE_M17) {
         /* Wideband FM-RAM polyphase RRC 4FSK (IRQ 29, 0xF0A20) */
+        uint8_t narrow = 0u;
+        hrc7000_dm32_m17_bench_get(NULL, &narrow, NULL);
         gpio_clearPin(MIC_PATH);
-        prepareFmRamTx(hz, true);
+        prepareFmRamTx(hz, narrow == 0u);
         hrc7000_dm32_m17_start(rfB, dmrBias, 0);
         m17TxActive = true;
         paKey(hz, rtxConfig->txPower);

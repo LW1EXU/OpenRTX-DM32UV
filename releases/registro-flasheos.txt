@@ -19,3 +19,7 @@
 2026-12-25 20:49  OK     /dev/ttyUSB0  5b6fb9c050d3ad99  build_dm32uv/diagnostico.bin
 2026-12-26 19:43  OK     /dev/ttyUSB0  87eaa6b3f210dc94  releases/v0.4.5-alpha.1/openrtx-dm32uv-v0.4.5-alpha.1.bin
 2026-12-27 04:33  OK     /dev/ttyUSB0  3e4b671fb22b273c  ../../../Descargas/openrtx-dm32uv-prueba-dstar-reglas-icom.bin
+2026-12-27 07:07  OK     /dev/ttyUSB0  3e4b671fb22b273c  releases/v0.4.6/openrtx-dm32uv-v0.4.6.bin
+2026-12-27 07:15  OK     /dev/ttyUSB0  4b3f37cbed70aa10  releases/v0.3.0/openrtx-dm32uv-v0.3.0.bin
+2026-12-27 07:24  OK     /dev/ttyUSB0  1eba6ccd90c78262  releases/v0.3.2/openrtx-dm32uv-v0.3.2.bin
+2026-12-27 08:04  OK     /dev/ttyUSB0  0c156c9611f52177  build_dm32uv/openrtx_dm32uv.bin

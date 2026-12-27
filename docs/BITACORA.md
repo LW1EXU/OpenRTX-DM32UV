@@ -323,3 +323,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** OpMode_M17.cpp, Modulator_HRC7000.cpp, radio_DM32UV.cpp, CMakeLists.txt, settings.h, rtx.h, rtx.cpp, threads.c, ui_default.h, ui.c, ui_menu.c, dm32uv_dsp_test.cpp
 - **Verificación:** Catch2 15/15 OK (incluye test LSF M17); C-SKY OK (371520 B, sha256 0c156c9611f5); QEMU 4/4 PASA (arranque/teclas/modos en correr-todo.sh y ajustes con script de main + DM32_LENTO=2, pad_conflict=0, heap libre 72632/77688 B); --revisar OK. SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso explícito de LW1EXU, cargar build_dm32uv/openrtx_dm32uv.bin en el DM-32UV y probar M17 directo (146.510 MHz) y hotspot WPSD (433.850/438.850 MHz) a 50 mW, además de FM y D-Star.
+
+## PASO #034 | 2026-12-27 08:46:56 -0300 | v0.4.7-dev | CODE — M17 TX FM-RAM: corregir sobredesviación (devHz 1944->1200 en 0xF0A20) y orden M17 en banco
+
+- **Contexto:** `repo:m17-limpio@d8be633 (7 modificados)` | Binario: `371864 B (sha256:f6c0af57aecc)`
+- **Detalle:** Prueba contra hotspot WPSD (que sí recibe TYT M17 y D-Star del DM-32UV) mostró que DM-32UV M17 RX anda bien pero TX no entra al WPSD. Causa hallada en hrc7000_dm32.cpp: D-Star GMSK usa FM_DEV_COEF=0xF0A25 (12.5 kHz) + devHz=1200 (±1.2 kHz), mientras M17 FM-RAM usaba FM_DEV_COEF=0xF0A20 (25 kHz, 2x ganancia) + devHz=1944 (1.62x), saliendo pasado a ~±3.9 kHz en vez de ±2.4 kHz. Se fija baseDev=1200 sobre 0xF0A20 (±2.4 kHz exacto) y se agrega orden M17 [d=] [nar=] [inv=] al banco serie por cable en rtx.cpp (sin tocar menús ni EEPROM) para calibrar fino contra WPSD si hiciera falta.
+- **Archivos:** hrc7000_dm32.h, hrc7000_dm32.cpp, radio_DM32UV.cpp, OpMode_M17.cpp, rtx.cpp
+- **Verificación:** Catch2 15/15 OK; C-SKY OK (371864 B, sha256 f6c0af57aecc); QEMU 4/4 PASA (pad_conflict=0); --revisar OK. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso explícito de LW1EXU, cargar build_dm32uv/openrtx_dm32uv.bin y probar M17 TX contra el hotspot WPSD a 50 mW.

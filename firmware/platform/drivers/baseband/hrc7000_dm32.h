@@ -74,6 +74,8 @@ void hrc7000_dm32_gmsk_stop(void);
  * (MODEM_IRQ bit 15, wideband 25 kHz gain). dev_trim_pct adjusts outer
  * deviation (-40..+40%) around nominal +/-2400 Hz. */
 void hrc7000_dm32_m17_start(bool rf_b, uint32_t dmr_mod_bias, int8_t dev_trim_pct);
+void hrc7000_dm32_m17_bench_set(uint16_t dev_hz, uint8_t narrow, uint8_t inv);
+void hrc7000_dm32_m17_bench_get(uint16_t *dev_hz, uint8_t *narrow, uint8_t *inv);
 bool hrc7000_dm32_m17_is_active(void);
 /* Push 4FSK symbol levels (-3, -1, +1, +3). Blocks if queue full. */
 void hrc7000_dm32_m17_push_symbols(const int8_t *syms, size_t nsyms);

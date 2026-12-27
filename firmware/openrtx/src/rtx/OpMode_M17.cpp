@@ -104,7 +104,9 @@ void OpMode_M17::update(rtxStatus_t *const status, const bool newCfg)
     invertTxPhase = true;
     invertRxPhase = true;
     #elif defined(PLATFORM_DM32UV)
-    invertTxPhase = false;
+    uint8_t benchInv = 0u;
+    hrc7000_dm32_m17_bench_get(nullptr, nullptr, &benchInv);
+    invertTxPhase = (benchInv != 0u);
     invertRxPhase = false;
     #endif
 
