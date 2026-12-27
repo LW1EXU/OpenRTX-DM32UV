@@ -160,6 +160,7 @@ void *ui_threadFunc(void *arg)
             rtx_cfg.dtmfTone    = state.dtmf_tone;
             rtx_cfg.aprsEn      = (state.settings.aprs_en != 0u);
             rtx_cfg.dstarAgc    = (state.settings.dstar_agc != 0u);
+            rtx_cfg.dstarStandby = state.settings.dstar_standby;
             rtx_cfg.spkGain     = state.settings.spk_gain;
             rtx_cfg.totIdx      = state.settings.tot_idx;
             rtx_cfg.bclEn       = (state.settings.bcl_en != 0u);

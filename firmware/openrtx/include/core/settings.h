@@ -83,7 +83,8 @@ typedef struct
     uint8_t spk_gain;             // Digital DAC speaker level (0..100, default 100)
     uint8_t tot_idx         : 3,  // TOT: 0=Off,1=30s,2=60s,3=120s,4=180s,5=300s
             am_rx_mode      : 2,  // AM RX: 0=Auto(108-136M), 1=FM, 2=AM
-            _dm32_res2      : 3;
+            dstar_standby   : 2,  // D-Star standby beep (dstar_standby_mode_t)
+            _dm32_res2      : 1;
 }
 __attribute__((packed)) settings_t;
 
@@ -144,6 +145,7 @@ static const settings_t default_settings =
     100,                          // Digital DAC speaker level 100%
     4,                            // TOT default 180s (protects PA at 10W)
     0,                            // AM RX Auto (108-136 MHz Airband)
+    0,                            // D-Star standby beep: alarm / high tone to me
     0,                            // reserved2
 };
 

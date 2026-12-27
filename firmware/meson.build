@@ -78,6 +78,7 @@ openrtx_src = ['openrtx/src/core/state.c',
                'openrtx/src/protocols/DSTAR/dstar_fec.c',
                'openrtx/src/protocols/DSTAR/dstar_proto.c',
                'openrtx/src/protocols/DSTAR/dstar_gmsk.c',
+               'openrtx/src/protocols/DSTAR/dstar_standby.c',
                'openrtx/src/protocols/DSTAR/dstar_vocoder.c',
                'openrtx/src/protocols/DSTAR/dstar_codec_worker.cpp']
 

@@ -267,3 +267,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** aprs_smart.c/.h, threads.c, gps.c, ui_menu.c, tests/unit/aprs_smart.cpp
 - **Verificación:** 14/14 pruebas unitarias con recorridos simulados y tramas NMEA. C-SKY compila. QEMU: arranque, teclas y modos pasan; ajustes pasa solo con los tiempos ampliados, por la PC lenta (la v0.4.6, igual con esos tiempos). SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar y salir a manejar con SmartBcn; confirmar que Menu > GPS muestra velocidad y rumbo
+
+## PASO #031 | 2026-12-27 07:56:19 +0000 | v0.4.6+ | CODE — D-Star: pitido al terminar una señal, como los Icom
+
+- **Contexto:** `repo:claude/project-thread-kn9swr@f55004d (16 modificados)` | Binario: `370272 B (sha256:1422aeec72a6)`
+- **Detalle:** Reglas del Standby Beep de los manuales del IC-705 (opciones y valor de fábrica) y del ID-4100 (alarma y ventana de 5 s). dstar_standby.c decide el tono comparando URCALL con el indicativo propio; rtx_thread lo toca al cerrar el audio, 300 ms como máximo contra 512 ms de cola de recepción. El ajuste usa 2 bits que estaban reservados en settings_t: no cambia el tamaño ni se pierden los ajustes. Las frecuencias (1000 Hz, 2000 Hz y alarma 2000/1500 Hz) son nuestras: los manuales no las dan.
+- **Archivos:** dstar_standby.c/.h, OpMode_DSTAR.cpp, dm32uv_stubs.c, settings.h, ui.c, ui_menu.c
+- **Verificación:** 13/13 pruebas unitarias, C-SKY compila (370 272 B), QEMU 4/4. SIN PROBAR en el radio: el emulador no recibe D-Star ni reproduce el pitido
+- **Siguiente paso:** Con permiso de LW1EXU, instalar y comparar los tonos con el IC-705

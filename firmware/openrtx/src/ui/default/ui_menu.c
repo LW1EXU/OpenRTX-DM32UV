@@ -639,6 +639,13 @@ int _ui_getDstarValueName(char *buf, uint8_t max_len, uint8_t index)
             sniprintf(buf, max_len, "%s", last_state.settings.dstar_linked[0]
                                           ? last_state.settings.dstar_linked : "Select >");
             break;
+        case DSTAR_STBYBEEP:
+        {
+            /* Same order as dstar_standby_mode_t */
+            static const char *const names[4] = { "Alarm", "High", "On", "Off" };
+            sniprintf(buf, max_len, "%s", names[last_state.settings.dstar_standby & 3u]);
+            break;
+        }
     }
     return 0;
 }

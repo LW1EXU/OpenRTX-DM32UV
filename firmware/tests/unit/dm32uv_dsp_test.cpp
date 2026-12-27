@@ -29,6 +29,7 @@ extern "C" {
 #include "dstar_proto.h"
 #include "dstar_gmsk.h"
 #include "dstar_vocoder.h"
+#include "dstar_standby.h"
 }
 #include "protocols/M17/Constants.hpp"
 #include "protocols/M17/DSP.hpp"
@@ -763,6 +764,118 @@ TEST_CASE("Clean-room D-Star JARL STD 7.0 soft Viterbi + full 8 kHz GMSK BT=0.5 
             }
         }
     }
+}
+
+TEST_CASE("D-Star standby beep follows the Icom rules", "[dm32uv][dstar][standby]")
+{
+    const char *me = "LW1EXU";
+    dstar_standby_t st{};
+
+    SECTION("CQ signals get the normal tone, once")
+    {
+        dstar_standby_rxStart(&st, 1000, "CQCQCQ", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 9000, DSTAR_STANDBY_ALARM) == DSTAR_BEEP_NORMAL);
+        REQUIRE(dstar_standby_rxEnd(&st, 9001, DSTAR_STANDBY_ALARM) == DSTAR_BEEP_NONE);
+    }
+    SECTION("A first call to me is an alarm, however long it lasts")
+    {
+        dstar_standby_rxStart(&st, 1000, "LW1EXU  ", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 2000, DSTAR_STANDBY_ALARM) == DSTAR_BEEP_ALARM);
+        dstar_standby_rxStart(&st, 7001, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 60000, DSTAR_STANDBY_ALARM) == DSTAR_BEEP_ALARM);
+    }
+    SECTION("Within 5 s of my transmission or of another signal it is the high tone")
+    {
+        dstar_standby_txEnd(&st, 1000);
+        dstar_standby_rxStart(&st, 6000, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 30000, DSTAR_STANDBY_ALARM) == DSTAR_BEEP_HIGH);
+        dstar_standby_rxStart(&st, 34000, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 35000, DSTAR_STANDBY_ALARM) == DSTAR_BEEP_HIGH);
+    }
+    SECTION("Other modes")
+    {
+        dstar_standby_rxStart(&st, 1000, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 2000, DSTAR_STANDBY_HIGH) == DSTAR_BEEP_HIGH);
+        dstar_standby_rxStart(&st, 3000, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 4000, DSTAR_STANDBY_ON) == DSTAR_BEEP_NORMAL);
+        dstar_standby_rxStart(&st, 5000, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 6000, DSTAR_STANDBY_OFF) == DSTAR_BEEP_NONE);
+    }
+    SECTION("Late entry takes the callsign from the late header")
+    {
+        dstar_standby_rxStart(&st, 1000, "", me);
+        dstar_standby_rxHeader(&st, "LW1EXU", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 2000, DSTAR_STANDBY_HIGH) == DSTAR_BEEP_HIGH);
+    }
+    SECTION("A partial callsign, or none, is not mine; a cut call is silent")
+    {
+        dstar_standby_rxStart(&st, 1000, "LW1EX", me);
+        REQUIRE(dstar_standby_rxEnd(&st, 2000, DSTAR_STANDBY_HIGH) == DSTAR_BEEP_NORMAL);
+        dstar_standby_rxStart(&st, 3000, "", "");
+        REQUIRE(dstar_standby_rxEnd(&st, 4000, DSTAR_STANDBY_HIGH) == DSTAR_BEEP_NORMAL);
+        dstar_standby_rxStart(&st, 5000, "LW1EXU", me);
+        dstar_standby_rxCancel(&st);
+        REQUIRE(dstar_standby_rxEnd(&st, 6000, DSTAR_STANDBY_HIGH) == DSTAR_BEEP_NONE);
+    }
+}
+
+TEST_CASE("D-Star short hotspot reply is received and ends in the high tone",
+          "[dm32uv][dstar][standby]")
+{
+    dstar_header_t hdr{};
+    dstar_pad_field(hdr.rpt1, 8, "LW1EXU B", "");
+    dstar_pad_field(hdr.rpt2, 8, "LW1EXU G", "");
+    dstar_pad_field(hdr.ur, 8, "LW1EXU", "");
+    dstar_pad_field(hdr.my1, 8, "LW1EXU B", "");
+    dstar_pad_field(hdr.my2, 4, "", "    ");
+
+    std::vector<uint8_t> packed(512, 0);
+    size_t bits = 0;
+    auto append = [&](const uint8_t *bytes, size_t nbits) {
+        for (size_t i = 0; i < nbits; ++i, ++bits)
+            if ((bytes[i >> 3] >> (i & 7u)) & 1u)
+                packed[bits >> 3] |= static_cast<uint8_t>(1u << (bits & 7u));
+    };
+    uint8_t open[DSTAR_OPEN_BYTES];
+    dstar_build_open_burst(&hdr, open);
+    append(open, DSTAR_OPEN_BITS);
+    dstar_slow_tx_t slowTx;
+    dstar_slow_tx_init(&slowTx, &hdr, "BER 0.0%");
+    for (int f = 0; f < 4; ++f) {
+        uint8_t slow[DSTAR_SLOW_BYTES], dv[DSTAR_FRAME_BYTES], seq = 0;
+        dstar_slow_tx_next(&slowTx, slow, &seq);
+        dstar_dv_frame_encode(dv, dstar_silence_frame, slow, seq);
+        append(dv, DSTAR_FRAME_BITS);
+    }
+    append(dstar_eot_pattern, DSTAR_EOT_BITS);
+
+    std::vector<int16_t> pcm((bits * 5) / 3 + 128, 0);
+    size_t n = dstar_gmsk_mod_bytes(packed.data(), bits, false, pcm.data(), pcm.size());
+
+    struct Cap {
+        dstar_standby_t st{};
+        int ends = 0;
+        dstar_beep_t beep = DSTAR_BEEP_NONE;
+    } cap;
+    dstar_standby_txEnd(&cap.st, 0);
+
+    dstar_gmsk_cb_t cb{};
+    cb.onCallStart = [](const dstar_header_t *h, bool, void *c) {
+        char ur[9] = "";
+        if (h) dstar_copy_trimmed(ur, sizeof(ur), h->ur, 8);
+        dstar_standby_rxStart(&static_cast<Cap *>(c)->st, 750, ur, "LW1EXU");
+    };
+    cb.onCallEnd = [](void *c) {
+        auto *p = static_cast<Cap *>(c);
+        p->ends++;
+        p->beep = dstar_standby_rxEnd(&p->st, 900, DSTAR_STANDBY_ALARM);
+    };
+    dstar_gmsk_rx_t rx;
+    dstar_gmsk_rx_init(&rx, &cb, &cap);
+    dstar_gmsk_rx_feed(&rx, pcm.data(), n);
+
+    REQUIRE(cap.ends == 1);
+    REQUIRE(cap.beep == DSTAR_BEEP_HIGH);
 }
 
 TEST_CASE("Satellite SGP4 propagator, Doppler shift, 24h pass predictor, Grid & SatStore",
