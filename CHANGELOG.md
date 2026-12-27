@@ -5,6 +5,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
 
 ## [Sin publicar]
 
+### Corregido
+
+- **D-Star, audio al transmitir y al recibir:** la voz sigue las reglas del chip de los radios comerciales en tono,
+  armónicos, predicción y ganancia. Las de mbelib son otras. Constantes medidas por VA3BPF (OpenDMR) en un IC-705.
+  Falta probarlo en el radio.
+
 ## [0.4.5] - 2026-12-27
 
 Versión estable: el mismo binario que la 0.4.5-alpha.1, ya probado en el radio de LW1EXU en FM y D-Star.

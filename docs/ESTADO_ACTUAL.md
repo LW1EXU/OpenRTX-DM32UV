@@ -4,6 +4,7 @@
 **Última versión estable, en `main` y en el handy:** **`v0.4.5`** (`openrtx-dm32uv-v0.4.5.bin`, `369 792 B`, `SHA-256: 87eaa6b3f210dc94...`, 91 sectores verificados en 28 s).  
 **Versión de referencia:** `v0.4.5`. LW1EXU usó las v0.3.2 a v0.4.5 en su radio y anduvieron (la v0.4.5, en FM y D-Star).  
 **Repositorio:** reorganizado el 2026-12-25 (guías nuevas, historial aparte, autoría unificada). El código del firmware no cambió.  
+**De prueba, sin instalar:** D-Star con las reglas del chip DVSI (ver la última entrada CODE de la bitácora). Falta escucharla en el IC-705.  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
 ---
