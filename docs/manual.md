@@ -46,8 +46,9 @@ Mantené **SK1** alrededor de un segundo: el menú queda fijo. Apretá **SK1** d
 
 **M17.** Apretá `#`, elegí el reflector y confirmá con la tecla verde en `Apply`.
 
-**D-Star.** Cargá `RPT1` y `RPT2` en `Settings → D-STAR` si salís por una repetidora. Los reflectores se manejan con `#`,
-igual que en M17.
+**D-Star.** Cargá `RPT1` y `RPT2` en `Settings → D-STAR` si salís por una repetidora o un hotspot:
+escribí la licencia, apretá `#` y poné la letra del módulo (`LW1EXU`, `#`, `B`). Si dejás vacío `RPT2`, dice `Auto` y sale
+tu `Callsign` con `G`. En la pantalla principal, los reflectores se manejan con `#`, igual que en M17.
 
 `Settings → D-STAR → Stby Beep` elige el pitido que suena cuando termina una señal recibida, como en los Icom. No depende
 de `Key Beep`. Con un hotspot o una repetidora que contesta con tu indicativo, el pitido agudo después de soltar el PTT

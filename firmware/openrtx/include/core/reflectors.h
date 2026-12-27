@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "core/settings.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -87,6 +88,10 @@ const char *refl_getPendingText(void);
 /* Call periodically with current PTT state; returns true if settings changed */
 bool refl_onPttTick(bool pttPressed, char dstarUrcall[9], char dstarLinked[9],
                     char m17Dest[10], char m17Linked[10]);
+
+/* Clean D-Star routing fields just loaded from memory: stray editor cursors and
+ * one-shot reflector commands that were never sent. */
+void refl_sanitizeDstarSettings(settings_t *settings);
 
 #ifdef __cplusplus
 }

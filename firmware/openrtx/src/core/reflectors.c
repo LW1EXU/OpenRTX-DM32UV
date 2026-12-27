@@ -276,3 +276,34 @@ bool refl_onPttTick(bool pttPressed, char dstarUrcall[9], char dstarLinked[9],
     }
     return true;
 }
+
+void refl_sanitizeDstarSettings(settings_t *settings)
+{
+    if (settings == NULL)
+        return;
+
+    /* Older versions stored the editor cursor when a field was confirmed empty */
+    if (settings->dstar_urcall[0] == '_')
+        settings->dstar_urcall[0] = '\0';
+    if (settings->dstar_rpt1[0] == '_')
+        settings->dstar_rpt1[0] = '\0';
+    if (settings->dstar_rpt2[0] == '_')
+        settings->dstar_rpt2[0] = '\0';
+    if (settings->dstar_suffix[0] == '_')
+        settings->dstar_suffix[0] = '\0';
+
+    /* A reflector command is meant for one transmission, but the armed state
+     * lives in RAM: if the radio was turned off before sending it, it would
+     * otherwise go out in every transmission from then on. */
+    const char *ur = settings->dstar_urcall;
+    if (strnlen(ur, 8) < 8u)
+        return;
+
+    bool isLink = false;
+    for (unsigned i = 0; i < DSTAR_PFX_COUNT; ++i) {
+        if (strncmp(ur, dstarPrefixNames[i], 3) == 0 && ur[7] == 'L')
+            isLink = true;
+    }
+    if (isLink || strncmp(ur, "       ", 7) == 0)
+        settings->dstar_urcall[0] = '\0';
+}
