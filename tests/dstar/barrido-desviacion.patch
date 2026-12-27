@@ -19,7 +19,7 @@ index 6924309..cb58677 100644
          txAudioPath = audioPath_request(SOURCE_MIC, SINK_MCU, PRIO_TX);
          if (audioPath_getStatus(txAudioPath) == PATH_OPEN)
 diff --git a/firmware/platform/drivers/baseband/hrc7000_dm32.cpp b/firmware/platform/drivers/baseband/hrc7000_dm32.cpp
-index 7a16a9a..a993247 100644
+index 7a16a9a..010e6f1 100644
 --- a/firmware/platform/drivers/baseband/hrc7000_dm32.cpp
 +++ b/firmware/platform/drivers/baseband/hrc7000_dm32.cpp
 @@ -181,6 +181,28 @@ static inline void audioBitsLocked(uint32_t set, uint32_t clear)
@@ -31,9 +31,9 @@ index 7a16a9a..a993247 100644
 + * B = lo mismo con el RF_MOD_BIAS de fabrica. */
 +static const struct { uint8_t pct; bool fullBias; char name[5]; } devSteps[] = {
 +    { 100, false, "D100" }, { 115, false, "D115" }, { 85, false, "D085" },
-+    { 75, false, "D075" },  { 65, false, "D065" },  { 55, false, "D055" },
-+    { 45, false, "D045" },  { 35, false, "D035" },  { 62, true, "B062" },
-+    { 50, true, "B050" },
++    { 70, false, "D070" },  { 62, true, "B062" },   { 55, true, "B055" },
++    { 50, true, "B050" },   { 45, true, "B045" },   { 35, true, "B035" },
++    { 10, true, "B010" },
 +};
 +static unsigned devStep = 0u;
 +static int32_t devPct = 100;
