@@ -5,6 +5,7 @@
  */
 
 #include "interfaces/platform.h"
+#include "interfaces/delays.h"
 #include "core/gps.h"
 #include <minmea.h>
 #include <stdio.h>
@@ -12,7 +13,25 @@
 #include <string.h>
 #include <stdbool.h>
 
+// Position updates arrive every second: after this long the fix is stale
+#define GPS_FIX_TIMEOUT_MS 10000
+
 static bool gpsEnabled = false;
+static long long lastFixUpdate = 0;
+
+/**
+ * \internal Mark the position as not valid, so that nobody takes the last one
+ * received as the current one.
+ */
+static void invalidateFix()
+{
+    pthread_mutex_lock(&state_mutex);
+    state.gps_data.fix_quality = FIX_QUALITY_NO_FIX;
+    state.gps_data.fix_type = FIX_TYPE_NOT_AVAIL;
+    state.gps_data.active_sats = 0;
+    state.gps_data.speed = 0;
+    pthread_mutex_unlock(&state_mutex);
+}
 
 #ifdef CONFIG_RTC
 static bool rtcSyncDone = false;
@@ -46,14 +65,25 @@ void gps_task(const struct gpsDevice *dev)
         gpsEnabled = state.settings.gps_enabled;
 
         if(gpsEnabled)
+        {
+            lastFixUpdate = getTick();
             gps_enable(dev);
+        }
         else
+        {
             gps_disable(dev);
+            invalidateFix();
+        }
     }
 
     // GPS disabled, nothing to do
     if(gpsEnabled == false)
         return;
+
+    // The receiver stopped sending its position
+    if((state.gps_data.fix_quality != FIX_QUALITY_NO_FIX)
+       && ((getTick() - lastFixUpdate) >= GPS_FIX_TIMEOUT_MS))
+        invalidateFix();
 
     // Acquire a new NMEA sentence from GPS
     ret = gps_getSentence(dev, sentence, sizeof(sentence));
@@ -99,6 +129,7 @@ void gps_task(const struct gpsDevice *dev)
             struct minmea_sentence_gga frame;
             if (minmea_parse_gga(&frame, sentence))
             {
+                lastFixUpdate = getTick();
                 gps_data.latitude = minmea_tofixedpoint(&frame.latitude);
                 gps_data.longitude = minmea_tofixedpoint(&frame.longitude);
                 gps_data.fix_quality = frame.fix_quality;

@@ -138,4 +138,12 @@ TEST_CASE("GPS speed and course", "[gps]")
     gps_task(fakeGps("GNVTG,,T,,M,0.00,N,0.00,K,A"));
     REQUIRE(state.gps_data.speed == 0);
     REQUIRE(state.gps_data.tmg_true == 200);
+
+    /* Switching the GPS off discards the position */
+    const char *gga = "GNGGA,120002.000,3436.2233,S,05822.8955,W,1,08,1.0,25.0,M,15.0,M,,";
+    gps_task(fakeGps(gga));
+    REQUIRE(state.gps_data.fix_quality == 1);
+    state.settings.gps_enabled = false;
+    gps_task(fakeGps(gga));
+    REQUIRE(state.gps_data.fix_quality == 0);
 }

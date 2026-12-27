@@ -259,3 +259,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** aprs_smart.c/.h, threads.c, gps.c, ui_menu.c, tests/unit/aprs_smart.cpp
 - **Verificación:** 14/14 pruebas unitarias con recorridos simulados y tramas NMEA. C-SKY compila. QEMU: arranque, teclas y modos pasan; ajustes pasa solo con los tiempos ampliados, por la PC lenta (la v0.4.6, igual con esos tiempos). SIN PROBAR en el radio.
 - **Siguiente paso:** Con permiso de LW1EXU, instalar y salir a manejar con SmartBcn; confirmar que Menu > GPS muestra velocidad y rumbo
+
+## PASO #032 | 2026-12-27 08:00:31 +0000 | v0.4.6+ | CODE — GPS: no usar una posición vieja
+
+- **Contexto:** `repo:claude/project-thread-txfzle@aefb422 (3 modificados)` | Binario: `370480 B (sha256:da4425b0876f)`
+- **Detalle:** Al apagar el GPS, o si el módulo deja de mandar GGA por 10 s, fix_quality conservaba el último valor y APRS transmitía esa posición como actual. Ahora se invalida en gps.c.
+- **Archivos:** gps.c, tests/unit/aprs_smart.cpp
+- **Verificación:** Prueba unitaria del apagado; el corte a los 10 s se comprobó con una prueba temporal. Resultado completo en el PR. SIN PROBAR en el radio.
+- **Siguiente paso:** Instalar con permiso de LW1EXU y probar en movimiento
