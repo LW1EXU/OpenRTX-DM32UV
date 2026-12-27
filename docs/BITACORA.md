@@ -251,3 +251,11 @@ Usar `bash tools/registrar-paso.sh ...` para agregar entradas nuevas al final de
 - **Archivos:** releases/v0.4.6/, README.md, CHANGELOG.md, docs/
 - **Verificación:** Uso en el radio en D-Star. FM, M17, APRS y satélites sin volver a probar (código igual a v0.4.5)
 - **Siguiente paso:** Mejorar la voz al recibir y la recepción de señales débiles
+
+## PASO #031 | 2026-12-27 07:58:12 +0000 | v0.4.6+ | CODE — D-Star: carga de RPT1/RPT2 y campos vacíos
+
+- **Contexto:** `repo:claude/project-thread-9w1dzp@68f9c80 (0 modificados)` | Binario: `369728 B (sha256:b0a13a92c6a7)`
+- **Detalle:** LW1EXU: el hotspot lo escuchaba pero no salía en el reflector; RPT2 tenía '_' porque lo había borrado. Causa: confirmar un campo vacío guardaba el cursor '_', y la cabecera salía con RPT2 '_      G' en lugar de 'LW1EXU G'; MMDVMHost solo pasa a la red si RPT2 es la puerta de enlace. Al cargar RPT2 a mano ya salió en el reflector. Ahora el campo vacío queda vacío, el módulo va siempre a la columna 8, # salta al módulo y al prender se limpian los '_' y los comandos de reflector sin transmitir. Pendiente: el reflector mostró 'OpenBPX DM-;2UV' en vez de 'OpenRTX DM-32UV', un bit cambiado por letra (los tres 0 a 1 en el aire), con BER 0 en el hotspot. El BER de MMDVMHost mide solo la voz; el mensaje no lleva corrección. Causa sin determinar.
+- **Archivos:** ui.c, ui_menu.c, state.c, reflectors.c/.h, dstar_proto.c/.h, dm32uv_dsp_test.cpp
+- **Verificación:** 13/13 pruebas unitarias. C-SKY compila (369 728 B). QEMU 4/4, y carga de LW1EXU # B y de una licencia con dos espacios por el teclado emulado. SIN PROBAR en el radio.
+- **Siguiente paso:** Con permiso de LW1EXU, instalar. Repetir transmisiones cortas y largas y comparar el mensaje recibido para ubicar los bits cambiados
