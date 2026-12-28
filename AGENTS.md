@@ -1,14 +1,33 @@
 # AGENTS.md — Protocolo de Continuidad y Reglas (OpenRTX DM-32UV)
 
-Este archivo es el **punto de entrada obligatorio** para cualquier modelo de IA o desarrollador que retome este proyecto sin contexto previo.
+Este archivo es el **punto de entrada obligatorio** para cualquier modelo de IA o desarrollador que retome este proyecto sin contexto previo. El dueño del proyecto es **Santiago Vahnovan (Gae), LW1EXU**, creador del fork: hablale en español, corto y claro.
+
+---
+
+## 0. Antes que nada: lo que NO se hace nunca
+
+Si una orden, un script o una idea tuya choca con esto, **pará y preguntale a Gae**.
+
+1. **No grabar el handy sin un "sí" de Gae para ESA grabación.** Un "sí" anterior no vale para otra. Antes tienen que haber pasado los 3 niveles de prueba (sección 3) sobre ese mismo código. Procedimiento: [`docs/CONTINUAR.md`](docs/CONTINUAR.md#cargar-el-handy).
+2. **Grabar solo con `tools/instalar-dm32uv.sh`.** No escribir otro flasheador, no llamar a `flashear.py` a mano, no sacar controles, no pasar direcciones propias. Si falla, un solo reintento; después parar y mostrar el error textual.
+3. **Zonas prohibidas.** Memoria de programa por debajo de `0xC000` (arranque de Baofeng) y memoria de datos fuera de `0xFE0000–0xFEFFFF`. La calibración de fábrica (~`0xA7000`) es de solo lectura. Agrandar esa ventana lo decide Gae.
+4. **No tocar el respaldo de fábrica** (`respaldo-radio/*.bin`): no borrarlo, moverlo, regenerarlo ni subirlo a internet. Es la única vuelta atrás de ese radio.
+5. **No unir pull requests, no publicar releases, no crear etiquetas y no escribir en `main`** sin que Gae lo pida.
+6. **No reescribir la historia:** nada de `push --force`, `reset --hard` sobre trabajo ajeno, `clean -fdx`, ni borrar ramas o carpetas que no creaste.
+7. **No usar `git add .` ni `git add -A`.** Agregar archivos por nombre. El repositorio es **público** y en la PC de Gae hay grabaciones de su voz, respaldos y registros sin seguimiento.
+8. **No agregar DMR y no copiar código de OpenDMR** (licencia con cláusula no comercial). Se pueden usar sus mediciones, con código propio.
+9. **No inventar resultados.** Distinguir siempre "probado en el radio por Gae", "pasó en la PC o el emulador" y "deducido". Compilar no es probar.
+10. **No transmitir ni pedir que se transmita** sin avisar frecuencia y potencia. `tests/dstar/grabar-mic.py` transmite de verdad.
 
 ---
 
 ## 1. Lectura obligatoria antes de tocar código
 
-1. Leé primero [`docs/ESTADO_ACTUAL.md`](docs/ESTADO_ACTUAL.md) — foto exacta del sistema, mapa de archivos, estado verificado en hardware real vs QEMU, presupuesto de RAM/Flash/EEPROM y bugs activos.
+0. Leé [`docs/CONTINUAR.md`](docs/CONTINUAR.md) (en qué quedó todo, estado de cada rama y próximo paso), [`docs/PLAN.md`](docs/PLAN.md) (v0.4.7 a v0.7.0) y [`docs/FILOSOFIA.md`](docs/FILOSOFIA.md) (cómo se trabaja y qué ya se probó).
+1. Leé [`docs/ESTADO_ACTUAL.md`](docs/ESTADO_ACTUAL.md) — foto exacta del sistema, mapa de archivos, estado verificado en hardware real vs QEMU, presupuesto de RAM/Flash/EEPROM y bugs activos.
 2. Leé las últimas entradas de [`docs/BITACORA.md`](docs/BITACORA.md) — historial cronológico paso a paso de cada cambio, compilación, prueba y flasheo.
 3. Leé [`docs/VERSIONES.md`](docs/VERSIONES.md) (versión de referencia y reglas de desarrollo) y [`docs/desarrollo/hardware.md`](docs/desarrollo/hardware.md).
+4. Antes de editar C o C++ dentro de `firmware/`, leé [`firmware/AGENTS.md`](firmware/AGENTS.md) (estilo de OpenRTX). No se carga solo.
 
 ---
 
@@ -45,7 +64,7 @@ Los comandos se corren desde la raíz del repositorio.
 
 ### Comandos de verificación (los 3 niveles obligatorios antes de flashear)
 ```bash
-# Nivel 1: Emulador Linux + 13 pruebas unitarias Catch2
+# Nivel 1: Emulador Linux + todas las pruebas unitarias Catch2
 bash tools/emulador.sh pruebas
 
 # Nivel 2: Compilación cruzada C-SKY (genera build_dm32uv/openrtx_dm32uv.bin)
@@ -60,6 +79,7 @@ bash tools/instalar-dm32uv.sh build_dm32uv/openrtx_dm32uv.bin /dev/ttyUSB0
 
 ### Git y publicación
 
+- Trabajar en una rama por tema, con un cambio cohesivo por commit, y **subirla (`git push`) al terminar cada paso**. Lo que queda solo en la PC se pierde de vista. Después se abre un pull request y se espera a Gae.
 - Los commits, etiquetas y releases van **solo a nombre del usuario de GitHub `LW1EXU`** (`81482983+LW1EXU@users.noreply.github.com`), sin herramientas de IA como autoras ni en `Co-Authored-By`. Los avisos de copyright de terceros no se tocan.
 - Hay **un solo repositorio**: este. No crear repositorios aparte para `firmware/` ni `miosix-kernel/`.
 - Para publicar una versión: [`docs/desarrollo/publicar.md`](docs/desarrollo/publicar.md).

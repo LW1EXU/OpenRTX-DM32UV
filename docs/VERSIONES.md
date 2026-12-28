@@ -23,8 +23,7 @@ Se numeran **solo las versiones de firmware** (`v0.3.1`, `v0.3.2`, `v0.4.0`, `v0
 | `v0.4.4` | usada en el handy, anduvo | Calibración audio TX D-Star AMBE-2400: escala 0 dB `logAmp` sin saturación `b[2]=62`, detector voicing armónico-vs-valle con histéresis, pitch anti-octava, hangover silencio 120 ms, HPF mic 79 Hz y AGC por RMS | etiqueta `v0.4.4`, `releases/v0.4.4/` |
 | `v0.4.5` (igual a `v0.4.5-alpha.1`) | usada en el handy, anduvo | Codificador de voz D-Star nuevo con realce de agudos, banco de audio en la PC (`tests/dstar/`) y comandos `MIC` | etiqueta `v0.4.5`, `releases/v0.4.5/` |
 | **`v0.4.6`** | **recomendada, actual en `main`** | Voz de D-Star con las reglas del chip DVSI, al transmitir y al recibir | etiqueta `v0.4.6`, `releases/v0.4.6/` |
-| `v0.4.7+` | próximo | Sub-updates quirúrgicas según pruebas en campo de D-Star y Satélites | planificado |
-| `v0.5.0+` | backlog | Banco M17, RDA5807M WFM, Bandscope RSSI, Escáner VFO/CTCSS-DCS, VOX/Memorias | backlog |
+| `v0.4.7` a `v0.7.0` | en prueba y planificadas | Ver el [plan](PLAN.md) | [estado de cada rama](CONTINUAR.md#ramas-y-pull-requests) |
 
 ## Ramas de archivo
 

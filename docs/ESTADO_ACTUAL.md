@@ -6,6 +6,8 @@
 **Repositorio:** reorganizado el 2026-12-25 (guías nuevas, historial aparte, autoría unificada). El código del firmware no cambió.  
 **Estrategia de versiones:** **`v0.4.0`** consolida el reemplazo completo *clean-room* GPLv3 de D-Star + modalidad completa de satélites (SGP4, Doppler, radar polar, USB TLE/RTC, ISS APRS); los ajustes de campo y mejoras puntuales salen como sub-updates **`v0.4.1`, `v0.4.2`, …**.
 
+> Lo que está en prueba (pull requests 6 a 11) no figura acá: ver [Continuar el proyecto](CONTINUAR.md).
+
 ---
 
 ## 1. Presupuesto de recursos (medido en `v0.4.4`)
