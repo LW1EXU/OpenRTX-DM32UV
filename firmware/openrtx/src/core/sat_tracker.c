@@ -18,6 +18,11 @@ static sat_sgp4_t listSgp4;
 static sat_pass_t listPass;
 static sat_sgp4_t startSgp4;
 static double lastTickJd = 0.0;
+static double lastSearchJd = 0.0;
+
+/* A search that finds no pass scans the whole 48 h with the mutex held: do not
+ * repeat it on every tick. */
+#define SAT_SEARCH_RETRY_DAYS (600.0 / 86400.0)
 
 void sat_tracker_init(void)
 {
@@ -183,6 +188,24 @@ void sat_tracker_refreshPassItem(const datetime_t *utcNow, const gps_t *gps,
     fillListItem(e, item->satIdx, nowJd, &obs, (double)qth.minElDeg, item);
 }
 
+bool sat_tracker_getElevation(uint8_t satIdx, const datetime_t *utcNow,
+                              const gps_t *gps, int8_t *elDeg)
+{
+    const sat_entry_t *e = sat_store_get(satIdx);
+    sat_look_t cur;
+    sat_obs_t obs;
+
+    if (e == NULL || elDeg == NULL)
+        return false;
+    sat_tracker_resolveObs(gps, &obs, NULL);
+    if (!sat_sgp4_init(&listSgp4, &e->keps)
+        || !sat_sgp4_look(&listSgp4, sat_datetime_to_jd(utcNow), &obs, &cur))
+        return false;
+
+    *elDeg = (int8_t)floor(cur.elDeg + 0.5);
+    return true;
+}
+
 size_t sat_tracker_buildPassList(const datetime_t *utcNow, const gps_t *gps,
                                  sat_list_item_t *out, size_t maxItems)
 {
@@ -258,7 +281,13 @@ static void updateActiveLocked(double nowJd, const gps_t *gps, bool recomputePas
                   ? 0u : activeEntry.ulHz;
     }
 
-    if (recomputePass || !snap.pass.found || (nowJd > snap.pass.losJd)) {
+    bool passOver = snap.pass.found && (nowJd > snap.pass.losJd);
+    bool retry    = !snap.pass.found
+                 && ((nowJd < lastSearchJd)
+                     || ((nowJd - lastSearchJd) >= SAT_SEARCH_RETRY_DAYS));
+
+    if (recomputePass || passOver || retry) {
+        lastSearchJd = nowJd;
         sat_qth_t qth;
         sat_store_getQth(&qth);
         sat_predict_next_pass(&activeSgp4, &obs, nowJd, (double)qth.minElDeg, 48.0, &snap.pass);
