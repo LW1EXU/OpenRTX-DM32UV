@@ -16,6 +16,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versiones 
   dos veces por segundo cuando no hay pases en 48 horas.
 - **Doble escucha:** el PTT podía transmitir un instante dentro de un menú, o en un VFO de solo recepción.
 - **Textos:** confirmar un campo sin escribir nada guardaba `_`, también como indicativo.
+- **Desplazamiento de TX:** 5,05 MHz se mostraba como 5.5 MHz, borrar un número no hacía nada, y el valor nuevo recién
+  llegaba al radio al salir del menú.
+- **M17:** un texto largo podía mostrarse con un carácter de más en el menú.
+- **Hora:** al cargarla, un número de más reemplazaba los dos puntos de los segundos.
 
 ### Cambiado
 

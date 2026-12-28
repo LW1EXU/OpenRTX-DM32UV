@@ -12,8 +12,8 @@ nuestra**: antes de empezar cada una hay que conversarla con Gae. El orden tambi
 - Los datos del usuario se pueden leer después de actualizar. Si cambia un formato, se migra y se prueba también la vuelta a
   la versión anterior.
 - Reutilizar lo que OpenRTX ya tiene antes de escribir algo nuevo.
-- Revisar el código seguido, como pidió Gae. La revisión automática de los lunes está pausada. Falta revisar: códec de M17, micrófono y partes de `ui_main.c` y
-  `ui_menu.c`.
+- Revisar el código seguido, como pidió Gae. La revisión automática corre los lunes. Falta revisar: los codificadores de voz por
+  dentro y el resto de `ui.c`.
 
 ## v0.4.7: cerrar lo que está en prueba
 

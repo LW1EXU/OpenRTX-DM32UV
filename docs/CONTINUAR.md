@@ -17,7 +17,8 @@ emulador. **Deducido** es una conclusión nuestra sin comprobar.
   modulación en cada PTT. En pantalla dice `v0.4.6-22-g` y otro código, o termina en `-dirty`. **Hay que volver a cargar
   `prueba-conjunta`.** La medición ya terminó.
 - **v0.5.0, primera parte: pull request 11.** Pasó todo en la PC, nunca se grabó en el radio. Gae pidió pausarla: ver [qué falta](desarrollo/plan-v0.5.0.md).
-- **Revisión semanal de código (lunes):** pausada. La corría la herramienta anterior y no pasa sola a otra.
+- **Revisión semanal de código (lunes):** activa. Corrió el 2026-12-28 y sus arreglos están en el PR 10. No pasa sola a otra
+  herramienta.
 
 La versión que tiene el handy se lee en la pantalla de información. Si no coincide con lo que dice acá, preguntale a Gae.
 

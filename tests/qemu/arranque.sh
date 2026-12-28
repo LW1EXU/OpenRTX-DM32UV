@@ -7,7 +7,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/comun.sh"
 SAL="$PROYECTO/build_dm32uv/qemu/arranque"
 rm -rf "$SAL" "$SAL.txt"
 echo "arranque"
-correr 10 "$SAL"
+# DM32_LENTO multiplica el tiempo en una PC lenta, igual que en ajustes.sh
+correr $((10 * ${DM32_LENTO:-1})) "$SAL"
 
 grep -q "Miosix v" "$SAL/serie.txt" && pasa "miosix arrancó" || falla "miosix no arrancó (serie.txt)"
 grep -q "OS Timer freq = 84000000 Hz" "$SAL/serie.txt" \
