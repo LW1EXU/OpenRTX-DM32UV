@@ -1583,6 +1583,8 @@ static void _ui_numberInputDel(uint32_t *num)
     // announce the digit about to be backspaced.
     vp_announceInputChar('0' + *num % 10);
 
+    *num /= 10;
+
     // Move back input cursor
     if(ui_state.input_position > 0)
         ui_state.input_position--;
@@ -2611,7 +2613,7 @@ void ui_updateFSM(bool *sync_rtx)
                 else if(input_isNumberPressed(msg))
                 {
                     // Discard excess digits
-                    if(ui_state.input_position > TIMEDATE_DIGITS)
+                    if(ui_state.input_position >= TIMEDATE_DIGITS)
                         break;
                     ui_state.input_position += 1;
                     ui_state.input_number = input_getPressedNumber(msg);
@@ -2775,6 +2777,7 @@ void ui_updateFSM(bool *sync_rtx)
                                 if (_ui_freq_check_limits(new_freq))
                                 {
                                     state.channel.tx_frequency = new_freq;
+                                    *sync_rtx = true;
                                     vp_queueStringTableEntry(&currentLanguage->offset);
                                     vp_queueFrequency(ui_state.new_offset);
                                     ui_state.edit_mode = false;

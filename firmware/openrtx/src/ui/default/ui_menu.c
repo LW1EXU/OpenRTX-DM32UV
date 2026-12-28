@@ -357,6 +357,17 @@ int _ui_getSettingsGPSValueName(char *buf, uint8_t max_len, uint8_t index)
 }
 #endif
 
+/*
+ * Digits after the decimal point of a frequency in Hz, kHz or MHz. Without the
+ * leading zeros 5.05 MHz would read 5.5 MHz.
+ */
+static int _ui_getDecimals(uint32_t div)
+{
+    if(div == 1000000) return 6;
+    if(div == 1000)    return 3;
+    return 1;
+}
+
 int _ui_getRadioEntryName(char *buf, uint8_t max_len, uint8_t index)
 {
     if(index >= settings_radio_num) return -1;
@@ -503,8 +514,9 @@ int _ui_getRadioValueName(char *buf, uint8_t max_len, uint8_t index)
     // NOTE: casts are there only to squelch -Wformat warnings on the
     // sniprintf.
     char str[16];
-    sniprintf(str, sizeof(str), "%u.%u", (unsigned int)(value / div),
-                                        (unsigned int)(value % div));
+    sniprintf(str, sizeof(str), "%u.%0*u", (unsigned int)(value / div),
+                                          _ui_getDecimals(div),
+                                          (unsigned int)(value % div));
     stripTrailingZeroes(str);
     sniprintf(buf, max_len, "%s%cHz", str, prefix);
 
@@ -536,7 +548,7 @@ int _ui_getM17ValueName(char *buf, uint8_t max_len, uint8_t index)
             {
                 char tmp[9];
                 memcpy(tmp, last_state.settings.M17_meta_text, 7);
-                tmp[8] = 0;
+                tmp[7] = 0;
                 // append asterisk to indicate more characters than displayed
                 sniprintf(buf, max_len, "%s*", tmp);
             }
@@ -1693,8 +1705,9 @@ void _ui_drawSettingsRadio(ui_state_t* ui_state)
 
         // NOTE: casts are there only to squelch -Wformat warnings on the
         // sniprintf.
-        sniprintf(buf, sizeof(buf), "%u.%u", (unsigned int)(ui_state->new_offset / div),
-                                            (unsigned int)(ui_state->new_offset % div));
+        sniprintf(buf, sizeof(buf), "%u.%0*u", (unsigned int)(ui_state->new_offset / div),
+                                              _ui_getDecimals(div),
+                                              (unsigned int)(ui_state->new_offset % div));
         stripTrailingZeroes(buf);
 
         gfx_printLine(1, 1, layout.top_h, CONFIG_SCREEN_HEIGHT - layout.bottom_h,
